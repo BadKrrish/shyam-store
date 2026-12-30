@@ -1517,9 +1517,12 @@
                   <span class="text-stone uppercase tracking-wider text-[10px]">Payment Status</span>
                   <span class="px-2.5 py-0.5 text-[10px] tracking-wider uppercase font-semibold ${isPaid ? 'bg-emerald-700 text-white' : 'bg-obsidian text-ivory'}">${isPaid ? 'PAID · VERIFIED' : 'COD PENDING'}</span>
                 </div>
+                <div class="flex justify-between gap-2"><span class="text-stone">Order ID</span><span class="font-mono text-[11px] font-semibold text-obsidian">${escapeHtmlSafe(o.id)}</span></div>
                 <div class="flex justify-between gap-2"><span class="text-stone">Method</span><span class="font-medium text-obsidian">${escapeHtmlSafe(o.paymentLabel || (isCod ? 'Cash on Delivery' : 'Razorpay'))}</span></div>
-                ${o.razorpayPaymentRef ? `<div class="flex justify-between gap-2"><span class="text-stone">Payment Reference</span><span class="font-mono text-[11px] text-obsidian">${escapeHtmlSafe(o.razorpayPaymentRef)}</span></div>` : ''}
-                <div class="flex justify-between gap-2"><span class="text-stone">Delivery</span><span class="font-medium text-obsidian">${escapeHtmlSafe(o.city)}${o.state ? ', ' + escapeHtmlSafe(o.state) : ''}</span></div>
+                ${o.razorpayPaymentRef ? `<div class="flex justify-between gap-2"><span class="text-stone">Payment ID</span><span class="font-mono text-[11px] text-obsidian">${escapeHtmlSafe(o.razorpayPaymentRef)}</span></div>` : ''}
+                ${o.razorpayOrderRef ? `<div class="flex justify-between gap-2"><span class="text-stone">Razorpay Order ID</span><span class="font-mono text-[10px] text-stone">${escapeHtmlSafe(o.razorpayOrderRef)}</span></div>` : ''}
+                <div class="flex justify-between gap-2"><span class="text-stone">Delivery Location</span><span class="font-medium text-obsidian">${escapeHtmlSafe(o.city)}${o.state ? ', ' + escapeHtmlSafe(o.state) : ''}</span></div>
+                <div class="flex justify-between gap-2"><span class="text-stone">Estimated Delivery</span><span class="font-medium text-obsidian">${escapeHtmlSafe(o.deliveryEstimate || (o.deliveryMode === 'express' ? 'Express Air Dispatch (1–2 business days)' : 'Standard Delivery (3–5 business days)'))}</span></div>
                 <div class="pt-2 border-t border-obsidian/10 space-y-1.5">
                   ${(o.items || []).map(it => `
                     <div class="flex justify-between gap-2">
@@ -2007,26 +2010,31 @@
                       ordersList.length === 0 ? `<tr><td colspan="6" class="p-8 text-center text-stone">No matching orders found.</td></tr>` :
                       ordersList.map(o => `
                         <tr class="align-top">
-                          <td class="p-3.5 whitespace-nowrap">
+                          <td class="p-3.5 whitespace-nowrap space-y-1">
                             <p class="font-semibold font-mono text-[11px]">${escapeHtmlSafe(o.id)}</p>
-                            <p class="text-[10px] text-stone">${escapeHtmlSafe(o.date)}</p>
+                            <p class="text-[10px] text-stone">${o.createdAt ? new Date(o.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' IST' : escapeHtmlSafe(o.date)}</p>
+                            <span class="inline-block px-1.5 py-0.5 text-[9px] uppercase tracking-wider border ${o.deliveryMode === 'express' ? 'border-obsidian bg-obsidian text-ivory' : 'border-obsidian/20 bg-bone text-obsidian'}">${o.deliveryMode === 'express' ? 'Express (1–2d)' : 'Standard (3–5d)'}</span>
                           </td>
                           <td class="p-3.5 min-w-[200px]">
                             <p class="font-medium">${escapeHtmlSafe(o.customerName)}</p>
                             <p class="text-[11px] text-stone">${escapeHtmlSafe(o.customerPhone)} · ${escapeHtmlSafe(o.customerEmail)}</p>
                             <p class="text-[10px] text-stone mt-0.5">${escapeHtmlSafe(o.shippingAddress)}, ${escapeHtmlSafe(o.city)}, ${escapeHtmlSafe(o.state)} – ${escapeHtmlSafe(o.pin)}</p>
                           </td>
-                          <td class="p-3.5 text-[11px] text-obsidian/80 min-w-[160px]">
-                            ${(o.items || []).map(i => `<div>${escapeHtmlSafe(i.name)} <span class="text-stone">(${escapeHtmlSafe(i.size)}) ×${i.qty}</span></div>`).join('')}
+                          <td class="p-3.5 text-[11px] text-obsidian/80 min-w-[180px] space-y-0.5">
+                            ${(o.items || []).map(i => `<div>${escapeHtmlSafe(i.name)} <span class="text-stone">(${escapeHtmlSafe(i.size)}) ×${i.qty} @ ${inr(i.price)}</span></div>`).join('')}
                           </td>
                           <td class="p-3.5 whitespace-nowrap space-y-1">
                             <span class="inline-block px-2 py-0.5 text-[9px] uppercase tracking-wider font-semibold ${payBadge(o.paymentStatus)}">${escapeHtmlSafe(o.paymentStatus)}</span>
-                            ${o.razorpayMethodDetail ? `<p class="text-[10px] text-obsidian/80">${escapeHtmlSafe(o.razorpayMethodDetail)}</p>` : ''}
+                            <p class="text-[10px] text-obsidian/80">${escapeHtmlSafe(o.paymentMethod === 'cod' ? 'Cash on Delivery' : (o.razorpayMethodDetail || 'Razorpay'))}</p>
                             ${o.razorpayPaymentId ? `<p class="text-[10px] font-mono text-stone">Pay: ${escapeHtmlSafe(o.razorpayPaymentId)}</p>` : ''}
                             ${o.razorpayOrderId ? `<p class="text-[10px] font-mono text-stone">Ord: ${escapeHtmlSafe(o.razorpayOrderId)}</p>` : ''}
+                            ${o.paidAt ? `<p class="text-[9px] text-emerald-700">Paid: ${new Date(o.paidAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} IST</p>` : ''}
                             ${o.failureReason ? `<p class="text-[10px] text-red-700 max-w-[180px] whitespace-normal">${escapeHtmlSafe(o.failureReason)}</p>` : ''}
                           </td>
-                          <td class="p-3.5 font-semibold whitespace-nowrap">${inr(o.total)}</td>
+                          <td class="p-3.5 whitespace-nowrap">
+                            <p class="font-semibold">${inr(o.total)}</p>
+                            <p class="text-[9px] text-stone">Ship: ${o.shipping === 0 ? 'FREE' : inr(o.shipping)}${o.discount > 0 ? ' · Disc: −' + inr(o.discount) : ''}</p>
+                          </td>
                           <td class="p-3.5">
                             <select data-adm-status="${escapeHtmlSafe(o.id)}" class="border border-obsidian/20 bg-white px-2.5 py-1.5 text-xs focus:outline-none">
                               ${['PENDING_PAYMENT', 'Confirmed', 'Packed', 'Shipped', 'Delivered', 'PAYMENT_FAILED', 'Cancelled'].map(s => `<option ${((o.orderStatus || o.status) === s) ? 'selected' : ''}>${s}</option>`).join('')}
@@ -2553,8 +2561,25 @@
           return;
         }
 
-        // Razorpay Standard Checkout path
-        if (typeof window.Razorpay !== 'function') {
+        // Razorpay Standard Checkout path — dynamically ensure SDK is ready
+        const sdkReady = await new Promise((resolve) => {
+          if (typeof window.Razorpay === 'function') return resolve(true);
+          const existing = document.querySelector('script[src*="checkout.razorpay.com/v1/checkout.js"]');
+          const timer = setTimeout(() => resolve(typeof window.Razorpay === 'function'), 8000);
+          if (existing) {
+            existing.addEventListener('load', () => { clearTimeout(timer); resolve(typeof window.Razorpay === 'function'); }, { once: true });
+            existing.addEventListener('error', () => { clearTimeout(timer); resolve(false); }, { once: true });
+            return;
+          }
+          const s = document.createElement('script');
+          s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+          s.async = true;
+          s.onload = () => { clearTimeout(timer); resolve(typeof window.Razorpay === 'function'); };
+          s.onerror = () => { clearTimeout(timer); resolve(false); };
+          document.head.appendChild(s);
+        });
+
+        if (!sdkReady) {
           setProcessingOverlay(false);
           ui.checkoutSubmitting = false;
           ui.paymentError = { message: 'Razorpay Checkout SDK could not load. Please disable ad blockers or refresh and try again.' };
@@ -2565,6 +2590,7 @@
         setProcessingOverlay(false);
         const orderId = data.orderId;
         const rzpOrderId = data.razorpayOrderId;
+        let paymentSucceeded = false;
 
         const rzp = new window.Razorpay({
           key: data.keyId,
@@ -2573,6 +2599,16 @@
           name: 'SHYAM-WEAR — THE IDENTITY',
           description: `Order ${orderId}`,
           order_id: rzpOrderId,
+          method: {
+            upi: true,
+            card: true,
+            netbanking: true,
+            wallet: true
+          },
+          retry: {
+            enabled: true,
+            max_count: 3
+          },
           prefill: {
             name: data.customer.name,
             email: data.customer.email,
@@ -2581,7 +2617,9 @@
           notes: { orderId },
           theme: { color: '#0F0F0E' },
           modal: {
+            confirm_close: true,
             ondismiss: () => {
+              if (paymentSucceeded) return;
               ui.checkoutSubmitting = false;
               fetch('/api/payments/failure', {
                 method: 'POST',
@@ -2598,6 +2636,7 @@
             }
           },
           handler: async (response) => {
+            paymentSucceeded = true;
             setProcessingOverlay(true, 'Verifying Payment…', 'Confirming cryptographic signature with Razorpay & our server.');
             try {
               const vres = await fetch('/api/payments/verify', {
@@ -2630,6 +2669,7 @@
         });
 
         rzp.on('payment.failed', (failResp) => {
+          if (paymentSucceeded) return;
           const err = failResp?.error || {};
           ui.checkoutSubmitting = false;
           fetch('/api/payments/failure', {

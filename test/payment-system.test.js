@@ -286,6 +286,9 @@ describe('SHYAM-WEAR Payment System & Security', () => {
     assert.equal(verify1.payload.order.paymentStatus, 'PAID');
     assert.equal(verify1.payload.order.orderStatus, 'Confirmed');
     assert.equal(verify1.payload.order.paymentLabel, 'PAID · UPI (aarav@okicici)');
+    assert.equal(verify1.payload.order.razorpayPaymentRef, paymentId);
+    assert.equal(verify1.payload.order.razorpayOrderRef, created.payload.razorpayOrderId);
+    assert.equal(verify1.payload.order.deliveryEstimate, 'Standard Delivery (3–5 business days)');
     assert.equal(store.products.get('nyc-segr-oversized-jersey-tee').stock, 8);
     assert.equal(sentEmails.length, 1);
 

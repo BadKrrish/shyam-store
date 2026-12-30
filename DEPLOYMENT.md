@@ -2,23 +2,23 @@
 
 This repository deploys automatically to Vercel from `main` (`https://shyamwearyouridentity-2.vercel.app/`).
 
-## 1. Backend API Endpoints
+## 1. Backend API Endpoints (8 Serverless Functions — within Vercel Hobby 12-function limit)
 
-| Endpoint | Method | Auth | Purpose |
-| --- | --- | --- | --- |
-| `/api/config` | `GET` | Public | Returns non-secret checkout configuration (public `RAZORPAY_KEY_ID`, mode, pricing rules) |
-| `/api/products` | `GET` | Public | Returns live product catalog from PostgreSQL |
-| `/api/orders/create` | `POST` | Public | Validates customer & stock, recalculates totals server-side, creates Razorpay order or COD order |
-| `/api/payments/verify` | `POST` | Public | Verifies HMAC-SHA256 signature + Razorpay payment API amount/status, marks order `PAID`, deducts stock once, sends email once |
-| `/api/payments/failure` | `POST` | Public | Records failed/dismissed payment attempts without downgrading `PAID` orders |
-| `/api/webhooks/razorpay` | `POST` | HMAC Webhook Signature | Handles `order.paid`, `payment.captured`, `payment.failed` with raw-body verification and idempotency ledger |
-| `/api/orders/track?orderId=...` | `GET` | Public (non-PII) | Live order payment & fulfillment tracking |
-| `/api/admin/login` | `POST` | Admin credentials | Issues signed `HttpOnly` session cookie |
-| `/api/admin/logout` | `POST` | Session | Clears admin session cookie |
-| `/api/admin/session` | `GET` | Session | Checks active server-verified admin session |
-| `/api/admin/overview` | `GET` | Admin Cookie | Daily/monthly/total revenue, orders search/filter, payment event ledger, catalog |
-| `/api/admin/orders` | `PATCH` | Admin Cookie | Update fulfillment status |
-| `/api/admin/products` | `GET/POST/PUT/DELETE` | Admin Cookie | Manage products, prices, inventory, availability, and images |
+| Endpoint | Function File | Method | Auth | Purpose |
+| --- | --- | --- | --- | --- |
+| `/api/config` | `api/config.js` | `GET` | Public | Returns non-secret checkout configuration (public `RAZORPAY_KEY_ID`, mode, pricing rules) |
+| `/api/products` | `api/products.js` | `GET` | Public | Returns live product catalog from PostgreSQL |
+| `/api/orders/create` | `api/orders/create.js` | `POST` | Public | Validates customer & stock, recalculates totals server-side, creates Razorpay order (in paise) or COD order |
+| `/api/payments/verify` | `api/payments/verify.js` | `POST` | Public | Verifies HMAC-SHA256 signature + Razorpay payment API amount/status, marks order `PAID`, deducts stock once, sends email once |
+| `/api/payments/failure` | `api/payments/failure.js` | `POST` | Public | Records failed/dismissed payment attempts without downgrading `PAID` orders |
+| `/api/webhooks/razorpay` | `api/webhooks/razorpay.js` | `POST` | HMAC Webhook Signature | Handles `order.paid`, `payment.captured`, `payment.failed` with raw-body verification and idempotency ledger |
+| `/api/orders/track?orderId=...` | `api/orders/track.js` | `GET` | Public (non-PII) | Live order payment & fulfillment tracking |
+| `/api/admin/login` | `api/admin/[action].js` | `POST` | Admin credentials | Issues signed `HttpOnly` session cookie |
+| `/api/admin/logout` | `api/admin/[action].js` | `POST` | Session | Clears admin session cookie |
+| `/api/admin/session` | `api/admin/[action].js` | `GET` | Session | Checks active server-verified admin session |
+| `/api/admin/overview` | `api/admin/[action].js` | `GET` | Admin Cookie | Daily/monthly/total revenue, orders search/filter, full customer/address/payment details, event ledger, catalog |
+| `/api/admin/orders` | `api/admin/[action].js` | `PATCH` | Admin Cookie | Update fulfillment status |
+| `/api/admin/products` | `api/admin/[action].js` | `GET/POST/PUT/DELETE` | Admin Cookie | Manage products, prices, inventory, availability, and images |
 
 ## 2. Required Vercel Environment Variables
 
