@@ -10,7 +10,7 @@
   <title>SHYAM — Wear Your Identity.</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js" defer onload="this.dataset.rzpState='loaded'" onerror="this.dataset.rzpState='error'"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
@@ -1613,7 +1613,7 @@
                   </div>
                   <div>
                     <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">PIN Code *</label>
-                    <input required name="pin" value="${escapeHtmlSafe(draft.pin)}" type="text" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="postal-code" placeholder="6-Digit PIN Code" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+                    <input required name="pin" value="${escapeHtmlSafe(draft.pin)}" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="postal-code" title="Please enter a valid 6-digit Indian PIN code" placeholder="6-Digit PIN Code" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
                   </div>
                 </div>
                 <div>
@@ -2432,6 +2432,10 @@
           }
         }
       } catch (_) {}
+      if (ui.route === 'checkout') {
+        if (ui.checkoutSubmitting) return;
+        captureCheckoutDraftFromForm(document.getElementById('checkout-form'));
+      }
       if (['checkout', 'home', 'shop', 'admin'].includes(ui.route)) renderApp();
     }
 
@@ -2561,21 +2565,22 @@
           return;
         }
 
-        // Razorpay Standard Checkout path — dynamically ensure SDK is ready
+        // Razorpay Standard Checkout path — dynamically ensure SDK is ready (retrying if an earlier load failed)
         const sdkReady = await new Promise((resolve) => {
           if (typeof window.Razorpay === 'function') return resolve(true);
           const existing = document.querySelector('script[src*="checkout.razorpay.com/v1/checkout.js"]');
           const timer = setTimeout(() => resolve(typeof window.Razorpay === 'function'), 8000);
-          if (existing) {
+          if (existing && existing.dataset.rzpState !== 'error' && existing.dataset.rzpState !== 'loaded') {
             existing.addEventListener('load', () => { clearTimeout(timer); resolve(typeof window.Razorpay === 'function'); }, { once: true });
             existing.addEventListener('error', () => { clearTimeout(timer); resolve(false); }, { once: true });
             return;
           }
+          if (existing) existing.remove();
           const s = document.createElement('script');
           s.src = 'https://checkout.razorpay.com/v1/checkout.js';
           s.async = true;
-          s.onload = () => { clearTimeout(timer); resolve(typeof window.Razorpay === 'function'); };
-          s.onerror = () => { clearTimeout(timer); resolve(false); };
+          s.onload = () => { s.dataset.rzpState = 'loaded'; clearTimeout(timer); resolve(typeof window.Razorpay === 'function'); };
+          s.onerror = () => { s.dataset.rzpState = 'error'; clearTimeout(timer); resolve(false); };
           document.head.appendChild(s);
         });
 
@@ -2599,12 +2604,6 @@
           name: 'SHYAM-WEAR — THE IDENTITY',
           description: `Order ${orderId}`,
           order_id: rzpOrderId,
-          method: {
-            upi: true,
-            card: true,
-            netbanking: true,
-            wallet: true
-          },
           retry: {
             enabled: true,
             max_count: 3
@@ -2689,9 +2688,14 @@
 
         rzp.open();
       } catch (err) {
+        console.error('Checkout error:', err);
         setProcessingOverlay(false);
         ui.checkoutSubmitting = false;
-        ui.paymentError = { message: 'Unable to reach payment server. Please check your internet connection and retry.' };
+        ui.paymentError = {
+          message: err?.message && !/failed to fetch|networkerror/i.test(err.message)
+            ? `Unable to launch checkout: ${err.message}`
+            : 'Unable to reach payment server. Please check your internet connection and retry.'
+        };
         renderApp();
       }
     }
