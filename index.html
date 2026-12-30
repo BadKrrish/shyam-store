@@ -10,6 +10,7 @@
   <title>SHYAM — Wear Your Identity.</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
@@ -245,6 +246,22 @@
       from { opacity: 0; transform: scale(0.93); }
       to { opacity: 1; transform: scale(1); }
     }
+
+    /* Payment Processing & Confirmation Animations */
+    @keyframes spinLuxury { to { transform: rotate(360deg); } }
+    .luxury-spinner {
+      width: 34px; height: 34px;
+      border: 2px solid rgba(250,248,245,0.22);
+      border-top-color: #FAF8F5;
+      border-radius: 9999px;
+      animation: spinLuxury 0.8s linear infinite;
+    }
+    @keyframes checkPop {
+      0% { transform: scale(0.55); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .check-pop { animation: checkPop 0.5s var(--ease-luxury) forwards; }
 
     /* Respect reduced motion accessibility */
     @media (prefers-reduced-motion: reduce) {
@@ -493,34 +510,15 @@
     </div>
   </div>
 
-  <!-- Simulated Razorpay Checkout Modal -->
-  <div id="razorpay-modal" class="fixed inset-0 z-[60] hidden">
-    <div class="absolute inset-0 bg-obsidian/70 backdrop-blur-xs"></div>
+  <!-- Secure Payment Verification Overlay (Production — no simulated auth) -->
+  <div id="payment-processing-modal" class="fixed inset-0 z-[75] hidden">
+    <div class="absolute inset-0 bg-obsidian/75 backdrop-blur-sm"></div>
     <div class="relative z-10 flex items-center justify-center min-h-full p-4">
-      <div class="bg-white text-obsidian w-full max-w-md shadow-2xl overflow-hidden border border-obsidian/15">
-        <div class="bg-obsidian text-ivory px-6 py-4 flex items-center justify-between">
-          <div>
-            <p class="text-[10px] tracking-label uppercase text-sand">Razorpay Secure · Preview</p>
-            <h3 class="font-serif text-xl tracking-brand">SHYAM</h3>
-          </div>
-          <span id="rzp-amount" class="font-semibold text-base">₹0</span>
-        </div>
-        <div class="p-6 space-y-4">
-          <div class="flex gap-2 border-b border-obsidian/10 pb-3 text-xs">
-            <button type="button" data-rzp-tab="upi" class="rzp-tab px-3 py-1.5 bg-obsidian text-ivory font-medium">UPI / QR</button>
-            <button type="button" data-rzp-tab="card" class="rzp-tab px-3 py-1.5 bg-bone text-obsidian">Card</button>
-            <button type="button" data-rzp-tab="net" class="rzp-tab px-3 py-1.5 bg-bone text-obsidian">NetBanking</button>
-          </div>
-          <div id="rzp-panel" class="text-xs space-y-3">
-            <label class="block text-[10px] uppercase tracking-wider text-stone">Enter UPI ID</label>
-            <input id="rzp-upi-input" type="text" value="identity@okicici" class="w-full border border-obsidian/20 px-3 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-          </div>
-          <p class="text-[11px] text-stone bg-bone p-2.5">Preview Mode: Simulated payment authorization. Connect your live Razorpay Key ID on a backend server to charge real cards/UPI.</p>
-          <div class="flex gap-2.5 pt-2">
-            <button id="rzp-cancel-btn" type="button" class="flex-1 border border-obsidian/25 py-3 text-[11px] uppercase tracking-label">Cancel</button>
-            <button id="rzp-pay-btn" type="button" class="flex-1 bg-emerald-700 text-white py-3 text-[11px] uppercase tracking-label font-semibold hover:bg-emerald-800 transition-colors">Pay Now</button>
-          </div>
-        </div>
+      <div class="bg-obsidian text-ivory w-full max-w-sm p-8 text-center shadow-2xl border border-ivory/15 space-y-4">
+        <div class="luxury-spinner mx-auto"></div>
+        <p class="text-[10px] tracking-brand uppercase text-sand">SHYAM Secure Checkout</p>
+        <h3 id="proc-title" class="font-serif text-2xl">Initializing Payment…</h3>
+        <p id="proc-sub" class="text-xs text-ivory/70 leading-relaxed">Connecting to Razorpay and locking your server-verified order total.</p>
       </div>
     </div>
   </div>
@@ -808,11 +806,27 @@
       couponCode: '',
       couponPct: 0,
       deliveryMode: 'standard',
-      paymentMethod: 'upi_qr',
+      paymentMethod: 'razorpay',
       pendingOrderData: null,
       lastOrder: null,
+      paymentError: null,
+      checkoutSubmitting: false,
+      checkoutDraft: { name: '', email: '', phone: '', pin: '', address: '', city: '', state: 'Chhattisgarh' },
+      serverConfig: { razorpayKeyId: null, razorpayMode: 'loading', paymentsConfigured: false, dbConfigured: false, emailConfigured: false, adminConfigured: false, codEnabled: true },
       trackQuery: '',
-      adminTab: 'products',
+      trackedOrderRemote: null,
+      trackedOrderError: '',
+      trackedOrderLoading: false,
+      adminTab: 'orders',
+      adminConfigured: null,
+      adminEmail: null,
+      adminStats: null,
+      adminOrders: [],
+      adminPayments: [],
+      adminSearch: '',
+      adminPaymentFilter: 'all',
+      adminLoading: false,
+      adminError: '',
       accountTab: 'orders'
     };
 
@@ -1411,124 +1425,307 @@
       `;
     }
 
+    function escapeHtmlSafe(v) {
+      return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function setProcessingOverlay(show, title, sub) {
+      const modal = document.getElementById('payment-processing-modal');
+      if (!modal) return;
+      if (title) document.getElementById('proc-title').textContent = title;
+      if (sub) document.getElementById('proc-sub').textContent = sub;
+      modal.classList.toggle('hidden', !show);
+    }
+
+    function hydrateCheckoutDraft() {
+      const u = db.sessionUser;
+      const d = ui.checkoutDraft || {};
+      return {
+        name: d.name || (u ? u.name : '') || '',
+        email: d.email || (u ? u.email : '') || '',
+        phone: d.phone || (u ? (u.phone || '') : '') || '',
+        pin: d.pin || '',
+        address: d.address || '',
+        city: d.city || '',
+        state: d.state || 'Chhattisgarh'
+      };
+    }
+
+    function captureCheckoutDraftFromForm(form) {
+      if (!form) return;
+      const fd = new FormData(form);
+      ui.checkoutDraft = {
+        name: String(fd.get('name') || ''),
+        email: String(fd.get('email') || ''),
+        phone: String(fd.get('phone') || ''),
+        pin: String(fd.get('pin') || ''),
+        address: String(fd.get('address') || ''),
+        city: String(fd.get('city') || ''),
+        state: String(fd.get('state') || 'Chhattisgarh')
+      };
+    }
+
+    function renderCheckoutSteps(activeStep) {
+      const steps = [
+        { num: 1, label: 'Select' },
+        { num: 2, label: 'Bag' },
+        { num: 3, label: 'Details' },
+        { num: 4, label: 'Review' },
+        { num: 5, label: 'Pay' },
+        { num: 6, label: 'Confirmed' }
+      ];
+      return `
+        <div class="mb-8 overflow-x-auto no-scrollbar">
+          <div class="flex items-center justify-between min-w-[420px] gap-2 border-b border-obsidian/10 pb-4">
+            ${steps.map((st, idx) => `
+              <div class="flex items-center gap-2 ${idx < steps.length - 1 ? 'flex-1' : ''}">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold shrink-0 ${st.num < activeStep ? 'bg-emerald-700 text-white' : (st.num === activeStep ? 'bg-obsidian text-ivory' : 'bg-bone text-stone border border-obsidian/15')}">
+                  ${st.num < activeStep ? '✓' : st.num}
+                </span>
+                <span class="text-[10px] tracking-label uppercase whitespace-nowrap ${st.num <= activeStep ? 'text-obsidian font-semibold' : 'text-stone'}">${st.label}</span>
+                ${idx < steps.length - 1 ? `<div class="h-px flex-1 ${st.num < activeStep ? 'bg-obsidian' : 'bg-obsidian/15'}"></div>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
     function renderCheckout() {
       if (ui.lastOrder) {
         const o = ui.lastOrder;
+        const isPaid = o.paymentStatus === 'PAID';
+        const isCod = o.paymentMethod === 'cod';
         return `
-          <div class="fade-view max-w-2xl mx-auto px-4 py-20 text-center">
-            <div class="w-14 h-14 mx-auto rounded-full bg-emerald-700 text-white flex items-center justify-center mb-5"><i data-lucide="check" class="w-7 h-7"></i></div>
-            <p class="text-[10px] tracking-brand uppercase text-accent mb-2">Order Confirmed</p>
-            <h1 class="font-serif text-4xl mb-3">Thank You, ${o.customerName}!</h1>
-            <p class="text-sm text-stone mb-6">Your order <span class="font-semibold text-obsidian">${o.id}</span> has been recorded (${o.payment}). Total: <span class="font-semibold text-obsidian">${inr(o.total)}</span>.</p>
-            <div class="flex flex-wrap justify-center gap-3">
-              <button type="button" id="track-last-order-btn" class="bg-obsidian text-ivory px-7 py-3 text-[11px] tracking-label uppercase font-semibold">Track This Order</button>
-              <button type="button" data-nav="shop" data-cat="All" class="border border-obsidian px-7 py-3 text-[11px] tracking-label uppercase">Continue Shopping</button>
+          <div class="fade-view max-w-2xl mx-auto px-4 py-14 sm:py-20">
+            ${renderCheckoutSteps(6)}
+            <div class="border border-obsidian/15 bg-white p-7 sm:p-10 text-center space-y-5 shadow-sm">
+              <div class="check-pop w-16 h-16 mx-auto rounded-full ${isPaid ? 'bg-emerald-700' : 'bg-obsidian'} text-white flex items-center justify-center">
+                <i data-lucide="check" class="w-8 h-8"></i>
+              </div>
+              <div>
+                <p class="text-[10px] tracking-brand uppercase text-accent mb-1.5">${isPaid ? 'Payment Verified & Confirmed' : 'Order Confirmed · Cash on Delivery'}</p>
+                <h1 class="font-serif text-4xl mb-2">Thank You, ${escapeHtmlSafe(o.customerName)}!</h1>
+                <p class="text-xs text-stone">
+                  Order <strong class="text-obsidian font-mono">${escapeHtmlSafe(o.id)}</strong>
+                  ${o.emailStatus === 'sent' ? ' · Confirmation email sent to your inbox.' : ' · Save your Order ID below to track your delivery.'}
+                </p>
+              </div>
+
+              <div class="bg-bone/60 border border-obsidian/10 p-5 text-left text-xs space-y-2.5">
+                <div class="flex flex-wrap justify-between gap-2 pb-2 border-b border-obsidian/10">
+                  <span class="text-stone uppercase tracking-wider text-[10px]">Payment Status</span>
+                  <span class="px-2.5 py-0.5 text-[10px] tracking-wider uppercase font-semibold ${isPaid ? 'bg-emerald-700 text-white' : 'bg-obsidian text-ivory'}">${isPaid ? 'PAID · VERIFIED' : 'COD PENDING'}</span>
+                </div>
+                <div class="flex justify-between gap-2"><span class="text-stone">Method</span><span class="font-medium text-obsidian">${escapeHtmlSafe(o.paymentLabel || (isCod ? 'Cash on Delivery' : 'Razorpay'))}</span></div>
+                ${o.razorpayPaymentRef ? `<div class="flex justify-between gap-2"><span class="text-stone">Payment Reference</span><span class="font-mono text-[11px] text-obsidian">${escapeHtmlSafe(o.razorpayPaymentRef)}</span></div>` : ''}
+                <div class="flex justify-between gap-2"><span class="text-stone">Delivery</span><span class="font-medium text-obsidian">${escapeHtmlSafe(o.city)}${o.state ? ', ' + escapeHtmlSafe(o.state) : ''}</span></div>
+                <div class="pt-2 border-t border-obsidian/10 space-y-1.5">
+                  ${(o.items || []).map(it => `
+                    <div class="flex justify-between gap-2">
+                      <span class="text-obsidian/85">${escapeHtmlSafe(it.name)} (${escapeHtmlSafe(it.size)}) × ${it.qty}</span>
+                      <span class="font-medium shrink-0">${inr(it.lineTotal ?? it.price * it.qty)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="pt-2 border-t border-obsidian/10 space-y-1">
+                  <div class="flex justify-between text-stone"><span>Subtotal</span><span>${inr(o.subtotal)}</span></div>
+                  ${o.discount > 0 ? `<div class="flex justify-between text-emerald-700"><span>Discount${o.couponCode ? ' (' + escapeHtmlSafe(o.couponCode) + ')' : ''}</span><span>−${inr(o.discount)}</span></div>` : ''}
+                  <div class="flex justify-between text-stone"><span>Delivery</span><span>${o.shipping === 0 ? 'FREE' : inr(o.shipping)}</span></div>
+                  ${o.codFee > 0 ? `<div class="flex justify-between text-stone"><span>COD Fee</span><span>${inr(o.codFee)}</span></div>` : ''}
+                  <div class="flex justify-between font-semibold text-sm pt-2 border-t border-obsidian/10"><span>Total ${isPaid ? 'Paid' : 'Payable'}</span><span>${inr(o.total)}</span></div>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap justify-center gap-3 pt-2">
+                <button type="button" id="track-last-order-btn" class="bg-obsidian text-ivory px-7 py-3 text-[11px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">Track This Order</button>
+                <button type="button" data-nav="shop" data-cat="All" class="border border-obsidian px-7 py-3 text-[11px] tracking-label uppercase hover:bg-obsidian hover:text-ivory transition-colors">Continue Shopping</button>
+              </div>
             </div>
           </div>
         `;
       }
       if (db.cart.length === 0) return renderCartPage();
       const t = calcTotals();
-      const u = db.sessionUser;
+      const draft = hydrateCheckoutDraft();
+      const cfg = ui.serverConfig || {};
+      const rzpMode = cfg.razorpayMode || 'loading';
+      const rzpBadge = rzpMode === 'live'
+        ? '<span class="text-[9px] tracking-wider uppercase px-2 py-0.5 bg-emerald-700 text-white">Live · Secured</span>'
+        : rzpMode === 'test'
+          ? '<span class="text-[9px] tracking-wider uppercase px-2 py-0.5 bg-amber-600 text-white">Test Mode</span>'
+          : rzpMode === 'loading'
+            ? '<span class="text-[9px] tracking-wider uppercase px-2 py-0.5 bg-bone text-stone">Checking…</span>'
+            : '<span class="text-[9px] tracking-wider uppercase px-2 py-0.5 bg-obsidian text-ivory">Setup Pending</span>';
 
       return `
-        <div class="fade-view max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <h1 class="font-serif text-4xl mb-8">Secure Checkout</h1>
-          <form id="checkout-form" class="grid grid-cols-1 lg:grid-cols-12 gap-10">
+        <div class="fade-view max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+          <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+            <div>
+              <p class="text-[10px] tracking-brand uppercase text-accent mb-1">SHYAM-WEAR — THE IDENTITY</p>
+              <h1 class="font-serif text-4xl">Secure Checkout</h1>
+            </div>
+            <span class="text-[10px] tracking-label uppercase text-stone flex items-center gap-1.5">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5 text-obsidian"></i> 256-Bit Encrypted · Server-Verified
+            </span>
+          </div>
+
+          ${renderCheckoutSteps(3)}
+
+          ${ui.paymentError ? `
+            <div role="alert" class="mb-7 border border-red-700/40 bg-red-50/90 text-red-950 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="space-y-1">
+                <p class="text-[10px] tracking-label uppercase font-semibold text-red-700 flex items-center gap-1.5">
+                  <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> Payment Not Completed
+                </p>
+                <p class="text-sm font-medium">${escapeHtmlSafe(ui.paymentError.message)}</p>
+                <p class="text-xs text-red-900/75">Your bag and delivery details have been preserved. You can safely retry payment below.</p>
+              </div>
+              <div class="flex gap-2 shrink-0">
+                <button type="button" id="retry-payment-btn" class="bg-obsidian text-ivory px-5 py-2.5 text-[10px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">Retry Payment</button>
+                <button type="button" id="dismiss-payment-error-btn" class="border border-obsidian/25 px-3 py-2.5 text-[10px] tracking-label uppercase text-obsidian">Dismiss</button>
+              </div>
+            </div>
+          ` : ''}
+
+          <form id="checkout-form" class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
             <div class="lg:col-span-7 space-y-6">
-              <div class="border border-obsidian/10 p-6 bg-ivory space-y-4">
-                <h2 class="text-xs tracking-label uppercase font-semibold">1. Contact &amp; Shipping Address</h2>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <input required name="name" value="${u ? u.name : ''}" type="text" placeholder="Full Name" class="border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-                  <input required name="email" value="${u ? u.email : ''}" type="email" placeholder="Email Address" class="border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-                  <input required name="phone" value="${u ? (u.phone || '') : ''}" type="tel" placeholder="Phone (+91)" class="border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-                  <input required name="pin" type="text" maxlength="6" placeholder="6-Digit PIN Code" class="border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+              <div class="border border-obsidian/10 p-5 sm:p-6 bg-white space-y-4">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-xs tracking-label uppercase font-semibold">1. Contact &amp; Delivery Address</h2>
+                  <span class="text-[10px] text-stone uppercase tracking-wider">Required</span>
                 </div>
-                <input required name="address" type="text" placeholder="House / Flat, Street, Landmark" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-                <div class="grid grid-cols-2 gap-3.5">
-                  <input required name="city" type="text" placeholder="City (e.g. Raipur)" class="border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-                  <select name="state" class="border border-obsidian/20 px-3.5 py-2.5 text-sm bg-white focus:outline-none">
-                    <option>Chhattisgarh</option><option>Maharashtra</option><option>Karnataka</option><option>Delhi NCR</option><option>Gujarat</option><option>Tamil Nadu</option><option>West Bengal</option><option>Telangana</option>
-                  </select>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">Full Name *</label>
+                    <input required name="name" value="${escapeHtmlSafe(draft.name)}" type="text" autocomplete="name" placeholder="Full Name" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">Email Address *</label>
+                    <input required name="email" value="${escapeHtmlSafe(draft.email)}" type="email" autocomplete="email" placeholder="you@example.com" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">Phone Number (+91) *</label>
+                    <input required name="phone" value="${escapeHtmlSafe(draft.phone)}" type="tel" autocomplete="tel" placeholder="10-digit mobile number" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">PIN Code *</label>
+                    <input required name="pin" value="${escapeHtmlSafe(draft.pin)}" type="text" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="postal-code" placeholder="6-Digit PIN Code" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">Full Delivery Address *</label>
+                  <input required name="address" value="${escapeHtmlSafe(draft.address)}" type="text" autocomplete="street-address" placeholder="House / Flat, Street, Area, Landmark" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">City *</label>
+                    <input required name="city" value="${escapeHtmlSafe(draft.city)}" type="text" autocomplete="address-level2" placeholder="City (e.g. Raipur)" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">State *</label>
+                    <select name="state" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-obsidian">
+                      ${['Chhattisgarh','Maharashtra','Karnataka','Delhi NCR','Gujarat','Tamil Nadu','West Bengal','Telangana','Rajasthan','Uttar Pradesh','Madhya Pradesh','Kerala','Punjab','Haryana','Bihar','Odisha','Assam','Other'].map(st => `<option ${draft.state === st ? 'selected' : ''}>${st}</option>`).join('')}
+                    </select>
+                  </div>
                 </div>
               </div>
 
-              <div class="border border-obsidian/10 p-6 bg-ivory space-y-3">
+              <div class="border border-obsidian/10 p-5 sm:p-6 bg-white space-y-3">
                 <h2 class="text-xs tracking-label uppercase font-semibold">2. Delivery Speed</h2>
-                <label class="flex items-center justify-between border border-obsidian/15 p-3.5 cursor-pointer text-sm">
+                <label class="flex items-center justify-between border ${ui.deliveryMode === 'standard' ? 'border-obsidian bg-bone/50' : 'border-obsidian/15'} p-3.5 cursor-pointer text-sm transition-colors">
                   <span class="flex items-center gap-3"><input type="radio" name="delivery" value="standard" ${ui.deliveryMode === 'standard' ? 'checked' : ''} class="accent-obsidian" /> Standard Delivery (3–5 business days)</span>
-                  <span class="font-medium">${t.subtotal >= 2999 ? 'FREE' : '₹199'}</span>
+                  <span class="font-medium">${Math.max(0, t.subtotal - t.discount) >= 2999 ? 'FREE' : '₹199'}</span>
                 </label>
-                <label class="flex items-center justify-between border border-obsidian/15 p-3.5 cursor-pointer text-sm">
+                <label class="flex items-center justify-between border ${ui.deliveryMode === 'express' ? 'border-obsidian bg-bone/50' : 'border-obsidian/15'} p-3.5 cursor-pointer text-sm transition-colors">
                   <span class="flex items-center gap-3"><input type="radio" name="delivery" value="express" ${ui.deliveryMode === 'express' ? 'checked' : ''} class="accent-obsidian" /> Express Air Dispatch (1–2 business days)</span>
                   <span class="font-medium">₹299</span>
                 </label>
               </div>
 
-              <div class="border border-obsidian/10 p-6 bg-ivory space-y-3">
+              <div class="border border-obsidian/10 p-5 sm:p-6 bg-white space-y-3">
                 <h2 class="text-xs tracking-label uppercase font-semibold">3. Payment Method</h2>
-                <label class="flex items-center justify-between border border-obsidian/15 p-3.5 cursor-pointer text-sm">
-                  <span class="flex items-center gap-3"><input type="radio" name="payment" value="upi_qr" ${ui.paymentMethod === 'upi_qr' ? 'checked' : ''} class="accent-obsidian" /> Scan &amp; Pay (UPI QR — GPay / PhonePe / Paytm)</span>
-                  <span class="text-[10px] tracking-wider uppercase px-2 py-0.5 bg-obsidian text-ivory">0% Fee</span>
-                </label>
-                ${ui.paymentMethod === 'upi_qr' ? `
-                  <div class="border border-obsidian/15 bg-bone/60 p-4 sm:p-5 space-y-4">
-                    <div class="flex flex-col sm:flex-row gap-5 items-center sm:items-start">
-                      <div class="w-44 h-44 bg-white border border-obsidian/15 p-2 flex items-center justify-center shrink-0">
-                        ${db.paymentConfig.qrImage
-                          ? `<img src="${db.paymentConfig.qrImage}" alt="UPI Payment QR Code" class="w-full h-full object-contain" />`
-                          : `<div class="text-center px-3 text-[11px] text-stone leading-snug">
-                               <p class="font-medium text-obsidian mb-1">QR Not Uploaded</p>
-                               Upload your UPI QR inside <strong>Admin → Payment QR</strong>
-                             </div>`}
-                      </div>
-                      <div class="flex-1 space-y-2.5 text-xs text-obsidian/80 w-full">
-                        <p class="font-medium text-obsidian text-sm">Pay <span class="font-semibold">${inr(t.total)}</span> to ${db.paymentConfig.payeeName || 'SHYAM'}</p>
-                        ${db.paymentConfig.upiId ? `
-                          <div class="flex items-center gap-2">
-                            <code class="flex-1 bg-white border border-obsidian/15 px-3 py-1.5 text-xs font-mono truncate">${db.paymentConfig.upiId}</code>
-                            <button type="button" id="copy-upi-btn" class="px-3 py-1.5 border border-obsidian text-[10px] uppercase tracking-wider hover:bg-obsidian hover:text-ivory transition-colors">Copy</button>
-                          </div>
-                        ` : `<p class="text-[11px] text-stone">Scan using any UPI app (GPay, PhonePe, Paytm, BHIM). Set your UPI ID inside Admin → Payment QR.</p>`}
-                        <div class="pt-1">
-                          <label class="block text-[10px] tracking-wider uppercase text-stone mb-1">12-Digit UTR / Transaction Ref ID *</label>
-                          <input required name="utr" type="text" minlength="8" maxlength="22" placeholder="e.g. 436129845120" class="w-full bg-white border border-obsidian/25 px-3 py-2 text-sm focus:outline-none focus:border-obsidian" />
-                          <p class="text-[10px] text-stone mt-1">We verify this reference before dispatching your order.</p>
-                        </div>
-                      </div>
-                    </div>
+
+                <label class="block border ${ui.paymentMethod === 'razorpay' ? 'border-obsidian bg-bone/40' : 'border-obsidian/15'} p-4 cursor-pointer transition-colors">
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span class="flex items-center gap-3 font-medium">
+                      <input type="radio" name="payment" value="razorpay" ${ui.paymentMethod === 'razorpay' ? 'checked' : ''} class="accent-obsidian" />
+                      Razorpay Secure Checkout
+                    </span>
+                    ${rzpBadge}
                   </div>
-                ` : ''}
-                <label class="flex items-center justify-between border border-obsidian/15 p-3.5 cursor-pointer text-sm">
-                  <span class="flex items-center gap-3"><input type="radio" name="payment" value="razorpay" ${ui.paymentMethod === 'razorpay' ? 'checked' : ''} class="accent-obsidian" /> Razorpay Secure (UPI / Cards / NetBanking)</span>
-                  <span class="text-[10px] tracking-wider uppercase px-2 py-0.5 bg-bone">Preview</span>
+                  <div class="pl-6 mt-2.5 space-y-2.5">
+                    <div class="flex flex-wrap gap-1.5 text-[9px] tracking-wider uppercase font-medium text-obsidian/80">
+                      <span class="px-2 py-0.5 border border-obsidian/20 bg-white">UPI</span>
+                      <span class="px-2 py-0.5 border border-obsidian/20 bg-white">Google Pay</span>
+                      <span class="px-2 py-0.5 border border-obsidian/20 bg-white">PhonePe</span>
+                      <span class="px-2 py-0.5 border border-obsidian/20 bg-white">Paytm</span>
+                      <span class="px-2 py-0.5 border border-obsidian/20 bg-white">UPI QR</span>
+                      <span class="px-2 py-0.5 border border-obsidian/20 bg-white">Debit / Credit Cards</span>
+                      <span class="px-2 py-0.5 border border-obsidian/20 bg-white">NetBanking</span>
+                    </div>
+                    <p class="text-[11px] text-stone leading-relaxed">
+                      <strong>UPI Instructions:</strong> Tap “Pay Securely” below, choose UPI / QR inside Razorpay, scan with GPay, PhonePe, or Paytm (or approve via your UPI app). Your order confirms automatically once our server verifies the payment signature.
+                    </p>
+                    ${rzpMode === 'unconfigured' ? `
+                      <div class="text-[11px] bg-obsidian text-ivory px-3 py-2">
+                        Online payments are awaiting Razorpay API keys in Vercel (<code>RAZORPAY_KEY_ID</code>, <code>RAZORPAY_KEY_SECRET</code>, <code>DATABASE_URL</code>). No simulated charges will be processed.
+                      </div>
+                    ` : ''}
+                  </div>
                 </label>
-                <label class="flex items-center justify-between border border-obsidian/15 p-3.5 cursor-pointer text-sm">
+
+                <label class="flex items-center justify-between border ${ui.paymentMethod === 'cod' ? 'border-obsidian bg-bone/40' : 'border-obsidian/15'} p-4 cursor-pointer text-sm transition-colors">
                   <span class="flex items-center gap-3"><input type="radio" name="payment" value="cod" ${ui.paymentMethod === 'cod' ? 'checked' : ''} class="accent-obsidian" /> Cash on Delivery (India Only)</span>
                   <span class="text-xs text-stone">+₹49 fee</span>
                 </label>
               </div>
             </div>
 
-            <div class="lg:col-span-5 bg-bone/70 p-6 border border-obsidian/10 self-start space-y-4">
-              <h2 class="font-serif text-2xl">Order Summary</h2>
-              <div class="divide-y divide-obsidian/10 max-h-60 overflow-y-auto">
+            <div class="lg:col-span-5 bg-bone/70 p-5 sm:p-6 border border-obsidian/10 self-start space-y-5 lg:sticky lg:top-24">
+              <div class="flex items-center justify-between">
+                <h2 class="font-serif text-2xl">Order Summary</h2>
+                <button type="button" data-nav="cart" class="text-[10px] tracking-label uppercase underline text-stone hover:text-obsidian">Edit Bag</button>
+              </div>
+
+              <div class="divide-y divide-obsidian/10 max-h-80 overflow-y-auto pr-1">
                 ${db.cart.map(item => {
                   const p = db.products.find(x => x.id === item.id);
-                  return p ? `<div class="py-2.5 flex justify-between gap-3 text-xs"><span>${p.name} (${item.size}) × ${item.qty}</span><span class="font-medium shrink-0">${inr(p.price * item.qty)}</span></div>` : '';
+                  if (!p) return '';
+                  return `
+                    <div class="py-3 flex gap-3.5 items-center">
+                      <img src="${p.img}" alt="${escapeHtmlSafe(p.name)}" class="w-16 h-20 object-cover object-top bg-white border border-obsidian/10 shrink-0" />
+                      <div class="flex-1 min-w-0">
+                        <p class="text-xs font-medium text-obsidian leading-snug">${escapeHtmlSafe(p.name)}</p>
+                        <p class="text-[11px] text-stone mt-0.5">Size: ${escapeHtmlSafe(item.size)} · ${escapeHtmlSafe(item.color)}</p>
+                        <p class="text-[11px] text-stone">Qty: ${item.qty} × ${inr(p.price)}</p>
+                      </div>
+                      <span class="text-xs font-semibold shrink-0">${inr((p.price || 0) * item.qty)}</span>
+                    </div>
+                  `;
                 }).join('')}
               </div>
-              <div class="space-y-1.5 text-sm border-t border-obsidian/10 pt-3">
-                <div class="flex justify-between text-stone"><span>Subtotal</span><span>${inr(t.subtotal)}</span></div>
-                ${t.discount > 0 ? `<div class="flex justify-between text-emerald-700"><span>Coupon (${ui.couponCode})</span><span>-${inr(t.discount)}</span></div>` : ''}
-                <div class="flex justify-between text-stone"><span>Shipping</span><span>${t.shipping === 0 ? 'FREE' : inr(t.shipping)}</span></div>
-                ${t.codFee > 0 ? `<div class="flex justify-between text-stone"><span>COD Handling Fee</span><span>${inr(t.codFee)}</span></div>` : ''}
-                <div class="flex justify-between font-semibold text-base pt-2.5 border-t border-obsidian/10"><span>Total Payable</span><span>${inr(t.total)}</span></div>
+
+              <div class="flex gap-2 pt-2 border-t border-obsidian/10">
+                <input id="checkout-coupon-input" type="text" value="${escapeHtmlSafe(ui.couponCode)}" placeholder="Promo code (e.g. SHYAM15)" class="flex-1 bg-white border border-obsidian/20 px-3 py-2 text-xs uppercase focus:outline-none focus:border-obsidian" />
+                <button type="button" id="checkout-coupon-btn" class="px-4 py-2 border border-obsidian text-[10px] tracking-label uppercase font-semibold hover:bg-obsidian hover:text-ivory transition-colors">Apply</button>
               </div>
-              <button type="submit" class="w-full bg-obsidian text-ivory py-3.5 text-[11px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">
-                ${ui.paymentMethod === 'upi_qr' ? 'Confirm UPI Payment & Place Order' : (ui.paymentMethod === 'razorpay' ? 'Pay via Razorpay' : 'Place COD Order')}
+
+              <div class="space-y-2 text-sm border-t border-obsidian/10 pt-3">
+                <div class="flex justify-between text-stone"><span>Subtotal</span><span>${inr(t.subtotal)}</span></div>
+                ${t.discount > 0 ? `<div class="flex justify-between text-emerald-700"><span>Discount (${escapeHtmlSafe(ui.couponCode)})</span><span>−${inr(t.discount)}</span></div>` : ''}
+                <div class="flex justify-between text-stone"><span>Delivery Charges</span><span>${t.shipping === 0 ? 'FREE' : inr(t.shipping)}</span></div>
+                ${t.codFee > 0 ? `<div class="flex justify-between text-stone"><span>COD Handling Fee</span><span>${inr(t.codFee)}</span></div>` : ''}
+                <div class="flex justify-between font-semibold text-lg pt-3 border-t border-obsidian/15"><span>Final Payable</span><span>${inr(t.total)}</span></div>
+              </div>
+
+              <button type="submit" id="checkout-submit-btn" ${ui.checkoutSubmitting ? 'disabled' : ''} class="w-full bg-obsidian text-ivory py-4 text-[11px] tracking-label uppercase font-semibold hover:bg-accent transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                ${ui.checkoutSubmitting
+                  ? 'Processing…'
+                  : (ui.paymentMethod === 'razorpay' ? `Pay Securely · ${inr(t.total)}` : `Place COD Order · ${inr(t.total)}`)}
               </button>
-              <p class="text-[11px] text-stone text-center">256-bit simulated checkout · Easy 14-day returns</p>
+              <p class="text-[11px] text-stone text-center">Final amount is always recalculated &amp; verified server-side · 14-day easy returns</p>
             </div>
           </form>
         </div>
@@ -1536,25 +1733,31 @@
     }
 
     function renderAccount() {
-      const tracked = db.orders.find(o => o.id.toUpperCase() === (ui.trackQuery || '').trim().toUpperCase());
+      const qTrack = (ui.trackQuery || '').trim().toUpperCase();
+      const tracked = (ui.trackedOrderRemote && ui.trackedOrderRemote.id.toUpperCase() === qTrack)
+        ? ui.trackedOrderRemote
+        : db.orders.find(o => o.id.toUpperCase() === qTrack);
       const steps = ['Confirmed', 'Packed', 'Shipped', 'Delivered'];
-      const curIdx = tracked ? steps.indexOf(tracked.status) : -1;
+      const curIdx = tracked ? steps.indexOf(tracked.orderStatus || tracked.status) : -1;
 
       const trackerHTML = `
         <div class="border border-obsidian/10 bg-bone/50 p-6 space-y-5">
           <div>
             <h3 class="font-serif text-2xl mb-1">Track Your Order</h3>
-            <p class="text-xs text-stone">Enter your Order ID (try <span class="font-semibold text-obsidian">SHY-2026-1042</span> or your newly placed order ID).</p>
+            <p class="text-xs text-stone">Enter your Order ID (e.g. <span class="font-semibold text-obsidian">SHY-2026-XXXX-XXXXXX</span>) for live verified status.</p>
           </div>
           <form id="track-form" class="flex gap-2 max-w-md">
-            <input id="track-input" type="text" value="${ui.trackQuery}" placeholder="SHY-2026-XXXX" class="flex-1 bg-ivory border border-obsidian/20 px-3.5 py-2.5 text-xs uppercase focus:outline-none focus:border-obsidian" />
+            <input id="track-input" type="text" value="${escapeHtmlSafe(ui.trackQuery)}" placeholder="SHY-2026-XXXX" class="flex-1 bg-ivory border border-obsidian/20 px-3.5 py-2.5 text-xs uppercase focus:outline-none focus:border-obsidian" />
             <button type="submit" class="bg-obsidian text-ivory px-5 py-2.5 text-[10px] tracking-label uppercase">Track</button>
           </form>
-          ${tracked ? `
-            <div class="pt-4 border-t border-obsidian/10">
-              <div class="flex flex-wrap justify-between gap-2 text-xs mb-5">
-                <span>Order <strong class="text-obsidian">${tracked.id}</strong> · ${tracked.city}</span>
-                <span class="px-2.5 py-0.5 bg-obsidian text-ivory text-[10px] tracking-wider uppercase">${tracked.status}</span>
+          ${ui.trackedOrderLoading ? `<p class="text-xs text-stone">Checking live order status…</p>` : tracked ? `
+            <div class="pt-4 border-t border-obsidian/10 space-y-4">
+              <div class="flex flex-wrap justify-between gap-2 text-xs">
+                <span>Order <strong class="text-obsidian font-mono">${escapeHtmlSafe(tracked.id)}</strong> · ${escapeHtmlSafe(tracked.city)}</span>
+                <div class="flex gap-1.5">
+                  ${tracked.paymentStatus ? `<span class="px-2 py-0.5 text-[10px] tracking-wider uppercase font-semibold ${tracked.paymentStatus === 'PAID' ? 'bg-emerald-700 text-white' : (tracked.paymentStatus === 'FAILED' ? 'bg-red-700 text-white' : 'bg-bone border border-obsidian/20 text-obsidian')}">${escapeHtmlSafe(tracked.paymentStatus)}</span>` : ''}
+                  <span class="px-2.5 py-0.5 bg-obsidian text-ivory text-[10px] tracking-wider uppercase">${escapeHtmlSafe(tracked.orderStatus || tracked.status)}</span>
+                </div>
               </div>
               <div class="grid grid-cols-4 gap-2 text-center text-[10px] uppercase tracking-wider">
                 ${steps.map((st, idx) => `
@@ -1564,8 +1767,12 @@
                   </div>
                 `).join('')}
               </div>
+              <div class="text-xs text-stone flex flex-wrap justify-between gap-2 border-t border-obsidian/10 pt-3">
+                <span>${escapeHtmlSafe(tracked.paymentLabel || tracked.payment || '')}${tracked.razorpayPaymentRef ? ' · Ref: ' + escapeHtmlSafe(tracked.razorpayPaymentRef) : ''}</span>
+                <span class="font-semibold text-obsidian">${inr(tracked.total)}</span>
+              </div>
             </div>
-          ` : `<p class="text-xs text-stone">No order found with ID "${ui.trackQuery}".</p>`}
+          ` : (qTrack ? `<p class="text-xs text-stone">${escapeHtmlSafe(ui.trackedOrderError || 'No order found with ID "' + qTrack + '".')}</p>` : '')}
         </div>
       `;
 
@@ -1650,54 +1857,52 @@
     }
 
     function renderAdmin() {
-      const storedHash = getAdminHash();
-      const storedEmail = getAdminEmail();
-
-      // Strictly gate Admin Dashboard & customer/order data behind authentication
+      // Strictly gate Admin Dashboard behind server-side HttpOnly session authentication
       if (!ui.adminAuthed) {
-        if (!storedHash) {
+        if (ui.adminConfigured === false) {
           return `
-            <div class="fade-view max-w-md mx-auto px-4 py-20">
-              <div class="border border-obsidian/15 bg-ivory p-8 shadow-sm">
-                <div class="flex items-center gap-2 text-accent mb-2">
-                  <i data-lucide="shield-check" class="w-4 h-4"></i>
-                  <span class="text-[10px] tracking-label uppercase font-semibold">First-Time Setup</span>
+            <div class="fade-view max-w-lg mx-auto px-4 py-16">
+              <div class="border border-obsidian/15 bg-white p-8 shadow-sm space-y-4">
+                <div class="flex items-center gap-2 text-accent">
+                  <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                  <span class="text-[10px] tracking-label uppercase font-semibold">Protected Area · Server Setup Required</span>
                 </div>
-                <h1 class="font-serif text-3xl mb-2">Create Admin Access</h1>
-                <p class="text-xs text-stone leading-relaxed mb-6">No default credentials are embedded. Set your administrator email and passcode—stored locally as a SHA-256 hash—to unlock catalog, inventory, order, and revenue controls.</p>
-                <form id="admin-setup-form" class="space-y-3.5">
-                  <div>
-                    <label class="block text-[10px] tracking-wider uppercase text-stone mb-1">Admin Email</label>
-                    <input required name="email" type="email" placeholder="owner@yourbrand.com" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-                  </div>
-                  <div>
-                    <label class="block text-[10px] tracking-wider uppercase text-stone mb-1">Passcode (min 6 characters)</label>
-                    <input required name="pass" type="password" minlength="6" placeholder="••••••••" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-                  </div>
-                  <button type="submit" class="w-full bg-obsidian text-ivory py-3 text-[11px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">Initialize Admin Dashboard</button>
-                </form>
-                <p class="text-[10px] text-stone mt-4">Security note: Browser preview protects local admin access via SHA-256 hashing. For live production, enforce auth server-side (e.g. Supabase Auth / Firebase Auth).</p>
+                <h1 class="font-serif text-3xl">Admin Access Locked</h1>
+                <p class="text-xs text-stone leading-relaxed">
+                  For security, the Admin Dashboard no longer stores passcodes in browser <code>localStorage</code>. Configure these environment variables in <strong>Vercel → Settings → Environment Variables</strong> and redeploy:
+                </p>
+                <div class="bg-bone p-4 text-[11px] font-mono space-y-1 text-obsidian">
+                  <div>ADMIN_EMAIL=owner@shyamlabel.in</div>
+                  <div>ADMIN_PASSWORD=your-strong-password</div>
+                  <div>ADMIN_SESSION_SECRET=&lt;64-char-random-hex&gt;</div>
+                  <div>DATABASE_URL=postgresql://...</div>
+                  <div>RAZORPAY_KEY_ID=rzp_test_...</div>
+                  <div>RAZORPAY_KEY_SECRET=...</div>
+                  <div>RAZORPAY_WEBHOOK_SECRET=...</div>
+                </div>
+                <button type="button" id="admin-recheck-btn" class="w-full bg-obsidian text-ivory py-3 text-[11px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">Recheck Server Configuration</button>
               </div>
             </div>
           `;
         }
         return `
           <div class="fade-view max-w-md mx-auto px-4 py-20">
-            <div class="border border-obsidian/15 bg-ivory p-8 shadow-sm">
+            <div class="border border-obsidian/15 bg-white p-8 shadow-sm">
               <div class="flex items-center gap-2 text-accent mb-2">
                 <i data-lucide="lock" class="w-4 h-4"></i>
-                <span class="text-[10px] tracking-label uppercase font-semibold">Protected Area</span>
+                <span class="text-[10px] tracking-label uppercase font-semibold">Protected Administrator Area</span>
               </div>
               <h1 class="font-serif text-3xl mb-2">Administrator Sign In</h1>
-              <p class="text-xs text-stone leading-relaxed mb-6">Enter your administrator credentials to access orders, customer records, revenue, and product management.</p>
+              <p class="text-xs text-stone leading-relaxed mb-6">Sign in with your server-configured administrator credentials to access orders, verified payments, revenue, and inventory.</p>
+              ${ui.adminError ? `<p class="mb-4 text-xs text-red-700 bg-red-50 border border-red-200 px-3 py-2">${escapeHtmlSafe(ui.adminError)}</p>` : ''}
               <form id="admin-login-form" class="space-y-3.5">
                 <div>
                   <label class="block text-[10px] tracking-wider uppercase text-stone mb-1">Admin Email</label>
-                  <input required name="email" type="email" value="${storedEmail || ''}" placeholder="Admin email" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+                  <input required name="email" type="email" autocomplete="username" placeholder="Admin email" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
                 </div>
                 <div>
-                  <label class="block text-[10px] tracking-wider uppercase text-stone mb-1">Passcode</label>
-                  <input required name="pass" type="password" placeholder="Enter passcode" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
+                  <label class="block text-[10px] tracking-wider uppercase text-stone mb-1">Password</label>
+                  <input required name="pass" type="password" autocomplete="current-password" placeholder="Enter password" class="w-full border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
                 </div>
                 <button type="submit" class="w-full bg-obsidian text-ivory py-3 text-[11px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">Unlock Dashboard</button>
               </form>
@@ -1706,38 +1911,54 @@
         `;
       }
 
-      // Authenticated Admin View
-      const activeOrders = db.orders.filter(o => o.status !== 'Cancelled');
-      const revenue = activeOrders.reduce((s, o) => s + (o.total || 0), 0);
-      const avgOrder = activeOrders.length ? Math.round(revenue / activeOrders.length) : 0;
+      const ordersList = ui.adminOrders || [];
+      const paymentsList = ui.adminPayments || [];
+      const st = ui.adminStats || {
+        totalRevenue: 0,
+        dailyRevenue: 0,
+        monthlyRevenue: 0,
+        paidOrders: 0,
+        activeOrders: 0,
+        failedPayments: 0,
+        pendingPayments: 0,
+        avgOrderValue: 0,
+        productCount: db.products.length
+      };
       const soldOutCount = db.products.filter(p => p.available === false || (p.stock !== null && p.stock <= 0)).length;
 
-      // Revenue by category breakdown
       const catRev = {};
-      activeOrders.forEach(o => {
+      ordersList.filter(o => o.paymentStatus === 'PAID' || (o.paymentStatus === 'COD_PENDING' && o.orderStatus !== 'Cancelled')).forEach(o => {
         (o.items || []).forEach(it => {
-          const prod = db.products.find(x => x.id === it.id);
-          const cat = prod ? prod.category : 'Catalog';
-          catRev[cat] = (catRev[cat] || 0) + (it.price * it.qty);
+          const cat = it.category || 'Catalog';
+          catRev[cat] = (catRev[cat] || 0) + ((it.price || 0) * (it.qty || 1));
         });
       });
       const maxCatRev = Math.max(1, ...Object.values(catRev));
 
-      const statusCounts = ['Confirmed', 'Packed', 'Shipped', 'Delivered', 'Cancelled'].map(st => ({
-        status: st,
-        count: db.orders.filter(o => o.status === st).length
+      const statusCounts = ['Confirmed', 'Packed', 'Shipped', 'Delivered', 'PAYMENT_FAILED', 'Cancelled'].map(s => ({
+        status: s,
+        count: ordersList.filter(o => (o.orderStatus || o.status) === s).length
       }));
+
+      const payBadge = (ps) => {
+        const u = String(ps || '').toUpperCase();
+        if (u === 'PAID') return 'bg-emerald-700 text-white';
+        if (u === 'FAILED') return 'bg-red-700 text-white';
+        if (u === 'COD_PENDING') return 'bg-obsidian text-ivory';
+        return 'bg-amber-100 text-amber-900 border border-amber-300';
+      };
 
       return `
         <div class="fade-view max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8">
           <div class="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-obsidian/10">
             <div>
               <p class="text-[10px] tracking-label uppercase text-accent mb-1 flex items-center gap-1.5">
-                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Authenticated Admin · Live Persistent Sync
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Server-Authenticated Admin · ${escapeHtmlSafe(ui.adminEmail || '')}
               </p>
               <h1 class="font-serif text-4xl">SHYAM Control Center</h1>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
+              <button type="button" id="admin-refresh-btn" class="border border-obsidian/25 px-4 py-2.5 text-[10px] tracking-label uppercase hover:bg-bone transition-colors">Refresh</button>
               <button type="button" id="admin-open-add" class="bg-obsidian text-ivory px-5 py-2.5 text-[10px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">+ Add Product</button>
               <button type="button" id="admin-lock-btn" class="border border-obsidian/30 px-4 py-2.5 text-[10px] tracking-label uppercase hover:bg-obsidian hover:text-ivory transition-colors flex items-center gap-1.5">
                 <i data-lucide="lock" class="w-3.5 h-3.5"></i> Sign Out
@@ -1745,24 +1966,106 @@
             </div>
           </div>
 
+          ${ui.adminError ? `<div class="border border-amber-400 bg-amber-50 text-amber-950 px-4 py-3 text-xs">${escapeHtmlSafe(ui.adminError)}</div>` : ''}
+
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="bg-bone/70 border border-obsidian/10 p-5"><p class="text-[10px] tracking-label uppercase text-stone">Total Revenue</p><p class="font-serif text-3xl mt-1">₹${revenue.toLocaleString('en-IN')}</p></div>
-            <div class="bg-bone/70 border border-obsidian/10 p-5"><p class="text-[10px] tracking-label uppercase text-stone">Active Orders</p><p class="font-serif text-3xl mt-1">${activeOrders.length}</p></div>
-            <div class="bg-bone/70 border border-obsidian/10 p-5"><p class="text-[10px] tracking-label uppercase text-stone">Avg. Order Value</p><p class="font-serif text-3xl mt-1">₹${avgOrder.toLocaleString('en-IN')}</p></div>
-            <div class="bg-bone/70 border border-obsidian/10 p-5"><p class="text-[10px] tracking-label uppercase text-stone">Products</p><p class="font-serif text-3xl mt-1">${db.products.length} <span class="text-xs font-sans text-stone">(${soldOutCount} sold out)</span></p></div>
+            <div class="bg-obsidian text-ivory p-5"><p class="text-[10px] tracking-label uppercase text-sand">Daily Revenue (Paid)</p><p class="font-serif text-3xl mt-1">${inr(st.dailyRevenue)}</p></div>
+            <div class="bg-bone/70 border border-obsidian/10 p-5"><p class="text-[10px] tracking-label uppercase text-stone">Monthly Revenue (Paid)</p><p class="font-serif text-3xl mt-1">${inr(st.monthlyRevenue)}</p></div>
+            <div class="bg-bone/70 border border-obsidian/10 p-5"><p class="text-[10px] tracking-label uppercase text-stone">Total Verified Revenue</p><p class="font-serif text-3xl mt-1">${inr(st.totalRevenue)}</p></div>
+            <div class="bg-bone/70 border border-obsidian/10 p-5"><p class="text-[10px] tracking-label uppercase text-stone">Failed Payments</p><p class="font-serif text-3xl mt-1 ${st.failedPayments > 0 ? 'text-red-700' : ''}">${st.failedPayments} <span class="text-xs font-sans text-stone">(${st.pendingPayments} pending)</span></p></div>
           </div>
 
           <div class="flex flex-wrap gap-5 border-b border-obsidian/10 text-xs tracking-label uppercase">
-            <button type="button" data-admin-tab="products" class="pb-2.5 border-b-2 ${ui.adminTab === 'products' ? 'border-obsidian font-semibold' : 'border-transparent text-stone'}">Products &amp; Inventory</button>
-            <button type="button" data-admin-tab="orders" class="pb-2.5 border-b-2 ${ui.adminTab === 'orders' ? 'border-obsidian font-semibold' : 'border-transparent text-stone'}">Orders</button>
+            <button type="button" data-admin-tab="orders" class="pb-2.5 border-b-2 ${ui.adminTab === 'orders' ? 'border-obsidian font-semibold' : 'border-transparent text-stone'}">Orders (${ordersList.length})</button>
+            <button type="button" data-admin-tab="payments" class="pb-2.5 border-b-2 ${ui.adminTab === 'payments' ? 'border-obsidian font-semibold' : 'border-transparent text-stone'}">Payment Events (${paymentsList.length})</button>
+            <button type="button" data-admin-tab="products" class="pb-2.5 border-b-2 ${ui.adminTab === 'products' ? 'border-obsidian font-semibold' : 'border-transparent text-stone'}">Products &amp; Inventory (${db.products.length})</button>
             <button type="button" data-admin-tab="sales" class="pb-2.5 border-b-2 ${ui.adminTab === 'sales' ? 'border-obsidian font-semibold' : 'border-transparent text-stone'}">Sales &amp; Revenue</button>
             <button type="button" data-admin-tab="banners" class="pb-2.5 border-b-2 ${ui.adminTab === 'banners' ? 'border-obsidian font-semibold' : 'border-transparent text-stone'}">Site Banners</button>
-            <button type="button" data-admin-tab="payment" class="pb-2.5 border-b-2 ${ui.adminTab === 'payment' ? 'border-obsidian font-semibold' : 'border-transparent text-stone'}">Payment QR</button>
-            <button type="button" data-admin-tab="customers" class="pb-2.5 border-b-2 ${ui.adminTab === 'customers' ? 'border-obsidian font-semibold' : 'border-transparent text-stone'}">Customers</button>
           </div>
 
-          ${ui.adminTab === 'products' ? `
-            <div class="overflow-x-auto border border-obsidian/10">
+          ${ui.adminTab === 'orders' ? `
+            <div class="space-y-4">
+              <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+                <form id="admin-search-form" class="flex gap-2 flex-1 max-w-md">
+                  <input id="admin-search-input" type="text" value="${escapeHtmlSafe(ui.adminSearch)}" placeholder="Search Order ID, customer, email, or payment ID…" class="flex-1 bg-white border border-obsidian/20 px-3.5 py-2 text-xs focus:outline-none focus:border-obsidian" />
+                  <button type="submit" class="bg-obsidian text-ivory px-4 py-2 text-[10px] tracking-label uppercase">Search</button>
+                </form>
+                <div class="flex flex-wrap gap-1.5 text-[10px] tracking-wider uppercase">
+                  ${['all', 'PAID', 'FAILED', 'PENDING', 'COD_PENDING'].map(pf => `
+                    <button type="button" data-adm-pay-filter="${pf}" class="px-3 py-1.5 border ${ui.adminPaymentFilter === pf ? 'bg-obsidian text-ivory border-obsidian' : 'bg-white border-obsidian/20 text-obsidian hover:bg-bone'}">${pf === 'all' ? 'All' : pf.replace('_', ' ')}</button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="overflow-x-auto border border-obsidian/10 bg-white">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-bone text-[10px] tracking-label uppercase text-stone">
+                    <tr><th class="p-3.5">Order ID</th><th class="p-3.5">Customer &amp; Address</th><th class="p-3.5">Items</th><th class="p-3.5">Payment &amp; Refs</th><th class="p-3.5">Total</th><th class="p-3.5">Fulfillment</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-obsidian/10">
+                    ${ui.adminLoading ? `<tr><td colspan="6" class="p-8 text-center text-stone">Loading orders…</td></tr>` :
+                      ordersList.length === 0 ? `<tr><td colspan="6" class="p-8 text-center text-stone">No matching orders found.</td></tr>` :
+                      ordersList.map(o => `
+                        <tr class="align-top">
+                          <td class="p-3.5 whitespace-nowrap">
+                            <p class="font-semibold font-mono text-[11px]">${escapeHtmlSafe(o.id)}</p>
+                            <p class="text-[10px] text-stone">${escapeHtmlSafe(o.date)}</p>
+                          </td>
+                          <td class="p-3.5 min-w-[200px]">
+                            <p class="font-medium">${escapeHtmlSafe(o.customerName)}</p>
+                            <p class="text-[11px] text-stone">${escapeHtmlSafe(o.customerPhone)} · ${escapeHtmlSafe(o.customerEmail)}</p>
+                            <p class="text-[10px] text-stone mt-0.5">${escapeHtmlSafe(o.shippingAddress)}, ${escapeHtmlSafe(o.city)}, ${escapeHtmlSafe(o.state)} – ${escapeHtmlSafe(o.pin)}</p>
+                          </td>
+                          <td class="p-3.5 text-[11px] text-obsidian/80 min-w-[160px]">
+                            ${(o.items || []).map(i => `<div>${escapeHtmlSafe(i.name)} <span class="text-stone">(${escapeHtmlSafe(i.size)}) ×${i.qty}</span></div>`).join('')}
+                          </td>
+                          <td class="p-3.5 whitespace-nowrap space-y-1">
+                            <span class="inline-block px-2 py-0.5 text-[9px] uppercase tracking-wider font-semibold ${payBadge(o.paymentStatus)}">${escapeHtmlSafe(o.paymentStatus)}</span>
+                            ${o.razorpayMethodDetail ? `<p class="text-[10px] text-obsidian/80">${escapeHtmlSafe(o.razorpayMethodDetail)}</p>` : ''}
+                            ${o.razorpayPaymentId ? `<p class="text-[10px] font-mono text-stone">Pay: ${escapeHtmlSafe(o.razorpayPaymentId)}</p>` : ''}
+                            ${o.razorpayOrderId ? `<p class="text-[10px] font-mono text-stone">Ord: ${escapeHtmlSafe(o.razorpayOrderId)}</p>` : ''}
+                            ${o.failureReason ? `<p class="text-[10px] text-red-700 max-w-[180px] whitespace-normal">${escapeHtmlSafe(o.failureReason)}</p>` : ''}
+                          </td>
+                          <td class="p-3.5 font-semibold whitespace-nowrap">${inr(o.total)}</td>
+                          <td class="p-3.5">
+                            <select data-adm-status="${escapeHtmlSafe(o.id)}" class="border border-obsidian/20 bg-white px-2.5 py-1.5 text-xs focus:outline-none">
+                              ${['PENDING_PAYMENT', 'Confirmed', 'Packed', 'Shipped', 'Delivered', 'PAYMENT_FAILED', 'Cancelled'].map(s => `<option ${((o.orderStatus || o.status) === s) ? 'selected' : ''}>${s}</option>`).join('')}
+                            </select>
+                          </td>
+                        </tr>
+                      `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ui.adminTab === 'payments' ? `
+            <div class="overflow-x-auto border border-obsidian/10 bg-white">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-bone text-[10px] tracking-label uppercase text-stone">
+                  <tr><th class="p-3.5">Time</th><th class="p-3.5">Order ID</th><th class="p-3.5">Event</th><th class="p-3.5">Status</th><th class="p-3.5">Method / Ref</th><th class="p-3.5">Amount</th><th class="p-3.5">Source</th></tr>
+                </thead>
+                <tbody class="divide-y divide-obsidian/10">
+                  ${paymentsList.length === 0 ? `<tr><td colspan="7" class="p-8 text-center text-stone">No payment events recorded yet.</td></tr>` :
+                    paymentsList.map(ev => `
+                      <tr>
+                        <td class="p-3.5 text-[10px] text-stone whitespace-nowrap">${ev.createdAt ? new Date(ev.createdAt).toLocaleString('en-IN') : '—'}</td>
+                        <td class="p-3.5 font-mono text-[11px]">${escapeHtmlSafe(ev.orderId || '—')}</td>
+                        <td class="p-3.5">${escapeHtmlSafe(ev.eventType)}</td>
+                        <td class="p-3.5"><span class="px-2 py-0.5 text-[9px] uppercase tracking-wider font-semibold ${payBadge(ev.status)}">${escapeHtmlSafe(ev.status)}</span></td>
+                        <td class="p-3.5 text-[10px] font-mono">
+                          ${escapeHtmlSafe(ev.method || '')}
+                          ${ev.razorpayPaymentId ? `<div>${escapeHtmlSafe(ev.razorpayPaymentId)}</div>` : ''}
+                          ${ev.errorDescription ? `<div class="text-red-700 font-sans">${escapeHtmlSafe(ev.errorDescription)}</div>` : ''}
+                        </td>
+                        <td class="p-3.5 font-semibold">${ev.amount !== null ? inr(ev.amount) : '—'}</td>
+                        <td class="p-3.5 text-[10px] uppercase text-stone">${escapeHtmlSafe(ev.source)}</td>
+                      </tr>
+                    `).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ui.adminTab === 'products' ? `
+            <div class="overflow-x-auto border border-obsidian/10 bg-white">
               <table class="w-full text-xs text-left">
                 <thead class="bg-bone text-[10px] tracking-label uppercase text-stone">
                   <tr><th class="p-3.5">Product</th><th class="p-3.5">Category</th><th class="p-3.5">Price</th><th class="p-3.5">Stock</th><th class="p-3.5">Status</th><th class="p-3.5 text-right">Actions</th></tr>
@@ -1773,29 +2076,29 @@
                     return `
                       <tr>
                         <td class="p-3.5 flex items-center gap-3 min-w-[200px]">
-                          <img src="${p.img}" alt="" class="w-10 h-12 object-cover object-top bg-bone shrink-0" />
+                          <img src="${p.img || IMGS.prodBlackTee}" alt="" class="w-10 h-12 object-cover object-top bg-bone shrink-0" />
                           <div>
-                            <p class="font-medium">${p.name}</p>
-                            <p class="text-[10px] text-stone">${p.sizes.join(', ')} · ${p.colors.length} color${p.colors.length === 1 ? '' : 's'}</p>
+                            <p class="font-medium">${escapeHtmlSafe(p.name)}</p>
+                            <p class="text-[10px] text-stone">${(p.sizes || []).join(', ')} · ${(p.colors || []).length} color${(p.colors || []).length === 1 ? '' : 's'}</p>
                           </div>
                         </td>
-                        <td class="p-3.5 text-stone">${p.category}</td>
+                        <td class="p-3.5 text-stone">${escapeHtmlSafe(p.category)}</td>
                         <td class="p-3.5 font-medium">${inr(p.price)}</td>
                         <td class="p-3.5">
                           <div class="inline-flex items-center border border-obsidian/20">
-                            <button type="button" data-adm-stock="${p.id}" data-delta="-1" class="w-7 h-7 hover:bg-bone">−</button>
+                            <button type="button" data-adm-stock="${escapeHtmlSafe(p.id)}" data-delta="-1" class="w-7 h-7 hover:bg-bone">−</button>
                             <span class="min-w-[44px] px-1 text-center ${(p.stock !== null && p.stock <= 10) ? 'text-red-600 font-semibold' : ''}">${p.stock === null || p.stock === undefined ? '—' : p.stock}</span>
-                            <button type="button" data-adm-stock="${p.id}" data-delta="1" class="w-7 h-7 hover:bg-bone">+</button>
+                            <button type="button" data-adm-stock="${escapeHtmlSafe(p.id)}" data-delta="1" class="w-7 h-7 hover:bg-bone">+</button>
                           </div>
                         </td>
                         <td class="p-3.5">
-                          <button type="button" data-adm-soldout="${p.id}" class="px-2.5 py-1 text-[10px] uppercase tracking-wider border ${soldOut ? 'border-red-600/40 bg-red-50 text-red-700' : 'border-emerald-700/30 bg-emerald-50 text-emerald-800'}">
+                          <button type="button" data-adm-soldout="${escapeHtmlSafe(p.id)}" class="px-2.5 py-1 text-[10px] uppercase tracking-wider border ${soldOut ? 'border-red-600/40 bg-red-50 text-red-700' : 'border-emerald-700/30 bg-emerald-50 text-emerald-800'}">
                             ${soldOut ? 'Sold Out' : 'In Stock'}
                           </button>
                         </td>
                         <td class="p-3.5 text-right whitespace-nowrap space-x-3">
-                          <button type="button" data-adm-edit="${p.id}" class="text-obsidian hover:text-accent underline font-medium">Edit</button>
-                          <button type="button" data-adm-del="${p.id}" class="text-stone hover:text-red-600 underline">Delete</button>
+                          <button type="button" data-adm-edit="${escapeHtmlSafe(p.id)}" class="text-obsidian hover:text-accent underline font-medium">Edit</button>
+                          <button type="button" data-adm-del="${escapeHtmlSafe(p.id)}" class="text-stone hover:text-red-600 underline">Delete</button>
                         </td>
                       </tr>
                     `;
@@ -1803,63 +2106,39 @@
                 </tbody>
               </table>
             </div>
-          ` : ui.adminTab === 'orders' ? `
-            <div class="overflow-x-auto border border-obsidian/10">
-              <table class="w-full text-xs text-left">
-                <thead class="bg-bone text-[10px] tracking-label uppercase text-stone">
-                  <tr><th class="p-3.5">Order ID</th><th class="p-3.5">Customer</th><th class="p-3.5">Items</th><th class="p-3.5">Payment</th><th class="p-3.5">Total</th><th class="p-3.5">Fulfillment</th></tr>
-                </thead>
-                <tbody class="divide-y divide-obsidian/10">
-                  ${db.orders.length === 0 ? `<tr><td colspan="6" class="p-8 text-center text-stone">No customer orders recorded yet.</td></tr>` :
-                    db.orders.map(o => `
-                      <tr>
-                        <td class="p-3.5 font-semibold">${o.id}<br/><span class="text-[10px] font-normal text-stone">${o.date}</span></td>
-                        <td class="p-3.5">${o.customerName}<br /><span class="text-stone text-[11px]">${o.city}</span></td>
-                        <td class="p-3.5 text-[11px] text-stone">${(o.items || []).map(i => `${i.name} (${i.size}) ×${i.qty}`).join(', ')}</td>
-                        <td class="p-3.5">${o.payment}</td>
-                        <td class="p-3.5 font-semibold">₹${Number(o.total || 0).toLocaleString('en-IN')}</td>
-                        <td class="p-3.5">
-                          <select data-adm-status="${o.id}" class="border border-obsidian/20 bg-white px-2.5 py-1.5 text-xs focus:outline-none">
-                            ${['Confirmed', 'Packed', 'Shipped', 'Delivered', 'Cancelled'].map(st => `<option ${o.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-                          </select>
-                        </td>
-                      </tr>
-                    `).join('')}
-                </tbody>
-              </table>
-            </div>
           ` : ui.adminTab === 'sales' ? `
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div class="border border-obsidian/10 bg-ivory p-6 space-y-4">
+              <div class="border border-obsidian/10 bg-white p-6 space-y-4">
                 <h3 class="font-serif text-2xl">Revenue by Category</h3>
-                ${Object.keys(catRev).length === 0 ? `<p class="text-xs text-stone">Revenue charts populate automatically as orders are placed.</p>` :
+                ${Object.keys(catRev).length === 0 ? `<p class="text-xs text-stone">Verified revenue charts populate automatically as orders are paid.</p>` :
                   Object.entries(catRev).map(([cat, val]) => `
                     <div>
-                      <div class="flex justify-between text-xs mb-1"><span>${cat}</span><span class="font-semibold">₹${val.toLocaleString('en-IN')}</span></div>
+                      <div class="flex justify-between text-xs mb-1"><span>${escapeHtmlSafe(cat)}</span><span class="font-semibold">${inr(val)}</span></div>
                       <div class="h-2 bg-bone overflow-hidden"><div class="h-full bg-obsidian" style="width:${Math.round((val / maxCatRev) * 100)}%"></div></div>
                     </div>
                   `).join('')}
               </div>
-              <div class="border border-obsidian/10 bg-ivory p-6 space-y-4">
+              <div class="border border-obsidian/10 bg-white p-6 space-y-4">
                 <h3 class="font-serif text-2xl">Order Status Breakdown</h3>
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   ${statusCounts.map(sc => `
                     <div class="border border-obsidian/10 bg-bone/50 p-4">
-                      <p class="text-[10px] tracking-wider uppercase text-stone">${sc.status}</p>
+                      <p class="text-[10px] tracking-wider uppercase text-stone">${escapeHtmlSafe(sc.status.replace('_', ' '))}</p>
                       <p class="font-serif text-2xl mt-1">${sc.count}</p>
                     </div>
                   `).join('')}
                 </div>
+                <p class="text-[11px] text-stone">Paid orders: <strong>${st.paidOrders}</strong> · Avg order value: <strong>${inr(st.avgOrderValue)}</strong> · Sold out products: <strong>${soldOutCount}</strong></p>
               </div>
             </div>
-          ` : ui.adminTab === 'banners' ? `
+          ` : `
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
               ${[
                 { key: 'hero', title: 'Homepage Hero Banner', desc: 'Main full-screen campaign photo behind “WEAR YOUR IDENTITY.”' },
                 { key: 'promo', title: 'Promotional Banner', desc: 'Mid-page background photo for the 15% Off First Drop section.' },
                 { key: 'about', title: 'About Us Banner', desc: 'Editorial photo shown on the About Us page.' }
               ].map(b => `
-                <div class="border border-obsidian/10 bg-ivory p-5 flex flex-col justify-between space-y-4">
+                <div class="border border-obsidian/10 bg-white p-5 flex flex-col justify-between space-y-4">
                   <div>
                     <div class="aspect-[16/10] bg-bone overflow-hidden mb-3">
                       <img src="${getBanner(b.key)}" alt="${b.title}" class="w-full h-full object-cover object-top" />
@@ -1876,58 +2155,6 @@
                   </div>
                 </div>
               `).join('')}
-            </div>
-          ` : ui.adminTab === 'payment' ? `
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-              <div class="border border-obsidian/10 bg-ivory p-6 space-y-4">
-                <div>
-                  <h3 class="font-serif text-2xl">UPI Payment QR Code</h3>
-                  <p class="text-xs text-stone mt-1">Upload your PhonePe, Google Pay, Paytm, or BHIM QR scanner image. It appears instantly under Checkout → Scan &amp; Pay.</p>
-                </div>
-                <div class="w-56 h-56 mx-auto bg-white border border-obsidian/15 p-3 flex items-center justify-center">
-                  ${db.paymentConfig.qrImage
-                    ? `<img src="${db.paymentConfig.qrImage}" alt="Uploaded UPI QR" class="w-full h-full object-contain" />`
-                    : `<p class="text-xs text-stone text-center px-3">No QR image uploaded yet.</p>`}
-                </div>
-                <div class="flex flex-col gap-2">
-                  <label class="cursor-pointer bg-obsidian text-ivory py-3 text-center text-[10px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">
-                    Upload UPI QR Image
-                    <input id="admin-qr-upload" type="file" accept="image/*" class="hidden" />
-                  </label>
-                  ${db.paymentConfig.qrImage ? `<button type="button" id="admin-qr-reset" class="border border-obsidian/25 py-2 text-[10px] tracking-label uppercase text-stone hover:text-obsidian">Reset to Default QR</button>` : ''}
-                </div>
-              </div>
-              <form id="admin-payment-form" class="border border-obsidian/10 bg-ivory p-6 space-y-4">
-                <h3 class="font-serif text-2xl">UPI Details</h3>
-                <div>
-                  <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">Merchant / Payee Name</label>
-                  <input id="adm-payee-name" type="text" value="${db.paymentConfig.payeeName || 'SHYAM'}" placeholder="SHYAM" class="w-full bg-white border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-                </div>
-                <div>
-                  <label class="block text-[10px] uppercase tracking-wider text-stone mb-1">UPI ID (Optional — shown with Copy button)</label>
-                  <input id="adm-upi-id" type="text" value="${db.paymentConfig.upiId || ''}" placeholder="yourname@okicici" class="w-full bg-white border border-obsidian/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-obsidian" />
-                </div>
-                <button type="submit" class="w-full bg-obsidian text-ivory py-3 text-[11px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">Save Payment Details</button>
-                <p class="text-[11px] text-stone leading-relaxed">Vercel tip: Changes saved here persist in your browser immediately. To make the QR code &amp; prices permanent for every visitor on Vercel, hardcode them inside <code>index.html</code> (or connect Supabase / Firebase) and redeploy.</p>
-              </form>
-            </div>
-          ` : `
-            <div class="overflow-x-auto border border-obsidian/10">
-              <table class="w-full text-xs text-left">
-                <thead class="bg-bone text-[10px] tracking-label uppercase text-stone">
-                  <tr><th class="p-3.5">Customer</th><th class="p-3.5">Email</th><th class="p-3.5">Joined</th><th class="p-3.5 text-right">Orders</th></tr>
-                </thead>
-                <tbody class="divide-y divide-obsidian/10">
-                  ${db.users.map(u => `
-                    <tr>
-                      <td class="p-3.5 font-medium">${u.name}</td>
-                      <td class="p-3.5 text-stone">${u.email}</td>
-                      <td class="p-3.5 text-stone">${u.joined}</td>
-                      <td class="p-3.5 text-right">${db.orders.filter(o => o.customerEmail.toLowerCase() === u.email.toLowerCase()).length}</td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
             </div>
           `}
         </div>
@@ -2154,46 +2381,295 @@
       requestAnimationFrame(initScrollReveals);
     }
 
-    function finalizeOrder(orderInfo) {
-      const t = calcTotals();
-      const orderId = 'SHY-2026-' + String(Math.floor(1100 + Math.random() * 8800));
-      const newOrder = {
-        id: orderId,
-        date: new Date().toISOString().slice(0, 10),
-        customerName: orderInfo.name,
-        customerEmail: orderInfo.email,
-        city: orderInfo.city,
-        pin: orderInfo.pin,
-        payment: orderInfo.payment === 'upi_qr' ? `UPI QR (UTR: ${orderInfo.utr || 'Pending'})` : (orderInfo.payment === 'razorpay' ? 'Razorpay (UPI/Card)' : 'Cash on Delivery'),
-        utr: orderInfo.utr || '',
-        status: 'Confirmed',
-        subtotal: t.subtotal,
-        discount: t.discount,
-        shipping: t.shipping,
-        codFee: t.codFee,
-        total: t.total,
-        items: db.cart.map(i => {
-          const p = db.products.find(x => x.id === i.id);
-          return { id: i.id, name: p ? p.name : i.id, size: i.size, color: i.color, qty: i.qty, price: p ? p.price : 0 };
-        })
-      };
-      // Decrement stock in live DB
-      db.cart.forEach(i => {
-        const p = db.products.find(x => x.id === i.id);
-        if (p) p.stock = Math.max(0, p.stock - i.qty);
-      });
-      db.orders.unshift(newOrder);
+    function applyLocalOrderCompletion(orderSummary) {
+      db.orders.unshift(orderSummary);
       db.cart = [];
       ui.couponCode = '';
       ui.couponPct = 0;
-      ui.lastOrder = newOrder;
-      ui.trackQuery = orderId;
-      saveStore('shyam_db_products_v5', db.products);
+      ui.paymentError = null;
+      ui.lastOrder = orderSummary;
+      ui.trackedOrderRemote = orderSummary;
+      ui.trackQuery = orderSummary.id;
       saveStore('shyam_db_orders_v3', db.orders);
       saveStore('shyam_db_cart_v3', db.cart);
       syncBadges();
       renderApp();
-      toast(`Order ${orderId} confirmed`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      toast(`Order ${orderSummary.id} confirmed`);
+    }
+
+    async function loadServerConfigAndCatalog() {
+      try {
+        const res = await fetch('/api/config', { credentials: 'same-origin' });
+        if (res.ok) {
+          ui.serverConfig = await res.json();
+          ui.adminConfigured = ui.serverConfig.adminConfigured;
+        }
+      } catch (_) {}
+      try {
+        const pres = await fetch('/api/products');
+        if (pres.ok) {
+          const pdata = await pres.json();
+          if (pdata.source === 'db' && Array.isArray(pdata.products) && pdata.products.length > 0) {
+            const imgFallback = new Map(DEFAULT_PRODUCTS.map(dp => [dp.id, dp]));
+            db.products = pdata.products.map(p => {
+              const fb = imgFallback.get(p.id);
+              return {
+                ...p,
+                img: p.img || (fb ? fb.img : IMGS.prodBlackTee),
+                images: (p.images && (p.images.front || p.images.back || p.images.model)) ? p.images : (fb ? fb.images : { front: null, back: null, model: p.img || IMGS.prodBlackTee })
+              };
+            });
+            saveStore('shyam_db_products_v5', db.products);
+          }
+        }
+      } catch (_) {}
+      if (['checkout', 'home', 'shop', 'admin'].includes(ui.route)) renderApp();
+    }
+
+    async function checkAdminSession() {
+      try {
+        const res = await fetch('/api/admin/session', { credentials: 'same-origin' });
+        const data = await res.json();
+        ui.adminConfigured = Boolean(data.configured);
+        ui.adminAuthed = Boolean(data.authenticated);
+        ui.adminEmail = data.email || null;
+        if (ui.adminAuthed) {
+          await loadAdminOverview();
+        } else if (ui.route === 'admin') {
+          renderApp();
+        }
+      } catch (_) {
+        ui.adminConfigured = false;
+        if (ui.route === 'admin') renderApp();
+      }
+    }
+
+    async function loadAdminOverview() {
+      ui.adminLoading = true;
+      ui.adminError = '';
+      try {
+        const params = new URLSearchParams();
+        if (ui.adminSearch) params.set('search', ui.adminSearch);
+        if (ui.adminPaymentFilter && ui.adminPaymentFilter !== 'all') params.set('payment', ui.adminPaymentFilter);
+        const res = await fetch(`/api/admin/overview?${params.toString()}`, { credentials: 'same-origin' });
+        const data = await res.json();
+        if (res.status === 401) {
+          ui.adminAuthed = false;
+          ui.adminError = 'Session expired. Please sign in again.';
+        } else if (!res.ok) {
+          ui.adminError = data.error || 'Unable to load orders from server.';
+        } else {
+          ui.adminStats = data.stats;
+          ui.adminOrders = data.orders || [];
+          ui.adminPayments = data.payments || [];
+          if (Array.isArray(data.products) && data.products.length > 0) {
+            const imgFallback = new Map(DEFAULT_PRODUCTS.map(dp => [dp.id, dp]));
+            db.products = data.products.map(p => {
+              const fb = imgFallback.get(p.id);
+              return {
+                ...p,
+                img: p.img || (fb ? fb.img : IMGS.prodBlackTee),
+                images: (p.images && (p.images.front || p.images.back || p.images.model)) ? p.images : (fb ? fb.images : { front: null, back: null, model: p.img || IMGS.prodBlackTee })
+              };
+            });
+          }
+        }
+      } catch (err) {
+        ui.adminError = 'Network error loading admin data.';
+      } finally {
+        ui.adminLoading = false;
+        if (ui.route === 'admin') renderApp();
+      }
+    }
+
+    async function fetchRemoteOrderTrack(orderId) {
+      const id = String(orderId || '').trim();
+      if (!id) return;
+      ui.trackedOrderLoading = true;
+      ui.trackedOrderError = '';
+      ui.trackedOrderRemote = null;
+      if (ui.route === 'account') renderApp();
+      try {
+        const res = await fetch(`/api/orders/track?orderId=${encodeURIComponent(id)}`);
+        const data = await res.json();
+        if (res.ok && data.order) {
+          ui.trackedOrderRemote = data.order;
+        } else {
+          ui.trackedOrderError = data.error || `No order found with ID "${id}".`;
+        }
+      } catch (_) {
+        ui.trackedOrderError = 'Unable to contact tracking server right now.';
+      } finally {
+        ui.trackedOrderLoading = false;
+        if (ui.route === 'account') renderApp();
+      }
+    }
+
+    async function startCheckoutPayment(info) {
+      ui.checkoutSubmitting = true;
+      ui.paymentError = null;
+      ui.checkoutDraft = { ...info };
+      setProcessingOverlay(true, 'Creating Secure Order…', 'Calculating verified totals on our server.');
+
+      const payload = {
+        customer: {
+          name: info.name,
+          email: info.email,
+          phone: info.phone,
+          address: info.address,
+          city: info.city,
+          state: info.state,
+          pin: info.pin
+        },
+        items: db.cart.map(i => ({ id: i.id, size: i.size, color: i.color, qty: i.qty })),
+        deliveryMode: ui.deliveryMode,
+        couponCode: ui.couponCode || '',
+        paymentMethod: ui.paymentMethod
+      };
+
+      try {
+        const res = await fetch('/api/orders/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setProcessingOverlay(false);
+          ui.checkoutSubmitting = false;
+          ui.paymentError = { message: data.error || 'Could not initialize order. Please verify your details and try again.' };
+          renderApp();
+          return;
+        }
+
+        // COD path — confirmed directly by server
+        if (data.paymentMethod === 'cod') {
+          setProcessingOverlay(false);
+          ui.checkoutSubmitting = false;
+          // Refresh catalog stock silently
+          loadServerConfigAndCatalog();
+          applyLocalOrderCompletion({ ...data.order, emailStatus: data.emailStatus });
+          return;
+        }
+
+        // Razorpay Standard Checkout path
+        if (typeof window.Razorpay !== 'function') {
+          setProcessingOverlay(false);
+          ui.checkoutSubmitting = false;
+          ui.paymentError = { message: 'Razorpay Checkout SDK could not load. Please disable ad blockers or refresh and try again.' };
+          renderApp();
+          return;
+        }
+
+        setProcessingOverlay(false);
+        const orderId = data.orderId;
+        const rzpOrderId = data.razorpayOrderId;
+
+        const rzp = new window.Razorpay({
+          key: data.keyId,
+          amount: data.amountPaise,
+          currency: data.currency || 'INR',
+          name: 'SHYAM-WEAR — THE IDENTITY',
+          description: `Order ${orderId}`,
+          order_id: rzpOrderId,
+          prefill: {
+            name: data.customer.name,
+            email: data.customer.email,
+            contact: data.customer.contact
+          },
+          notes: { orderId },
+          theme: { color: '#0F0F0E' },
+          modal: {
+            ondismiss: () => {
+              ui.checkoutSubmitting = false;
+              fetch('/api/payments/failure', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  orderId,
+                  razorpay_order_id: rzpOrderId,
+                  code: 'CHECKOUT_DISMISSED',
+                  description: 'Checkout window was closed before completing payment.'
+                })
+              }).catch(() => {});
+              ui.paymentError = { message: 'Payment window closed before completion. No amount has been confirmed.' };
+              renderApp();
+            }
+          },
+          handler: async (response) => {
+            setProcessingOverlay(true, 'Verifying Payment…', 'Confirming cryptographic signature with Razorpay & our server.');
+            try {
+              const vres = await fetch('/api/payments/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  orderId,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature
+                })
+              });
+              const vdata = await vres.json().catch(() => ({}));
+              setProcessingOverlay(false);
+              ui.checkoutSubmitting = false;
+              if (!vres.ok || !vdata.verified) {
+                ui.paymentError = { message: vdata.error || 'Payment verification failed. Contact support with ref: ' + (response.razorpay_payment_id || orderId) };
+                renderApp();
+                return;
+              }
+              loadServerConfigAndCatalog();
+              applyLocalOrderCompletion({ ...vdata.order, emailStatus: vdata.emailStatus });
+            } catch (_) {
+              setProcessingOverlay(false);
+              ui.checkoutSubmitting = false;
+              ui.paymentError = { message: 'Network interruption while verifying payment. If money was debited, our webhook will confirm your order automatically.' };
+              renderApp();
+            }
+          }
+        });
+
+        rzp.on('payment.failed', (failResp) => {
+          const err = failResp?.error || {};
+          ui.checkoutSubmitting = false;
+          fetch('/api/payments/failure', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              orderId,
+              razorpay_order_id: err.metadata?.order_id || rzpOrderId,
+              razorpay_payment_id: err.metadata?.payment_id || '',
+              code: err.code || 'PAYMENT_FAILED',
+              description: err.description || err.reason || 'Payment failed.'
+            })
+          }).catch(() => {});
+          ui.paymentError = { message: err.description || 'Your payment could not be completed. Please try another UPI app, card, or bank.' };
+          renderApp();
+        });
+
+        rzp.open();
+      } catch (err) {
+        setProcessingOverlay(false);
+        ui.checkoutSubmitting = false;
+        ui.paymentError = { message: 'Unable to reach payment server. Please check your internet connection and retry.' };
+        renderApp();
+      }
+    }
+
+    async function syncProductToServer(prod, method = 'PUT') {
+      if (!ui.adminAuthed) return;
+      try {
+        const res = await fetch('/api/admin/products', {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(prod)
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          if (d.error) toast(d.error);
+        }
+      } catch (_) {}
     }
 
     function bindDynamicEvents() {
@@ -2269,32 +2745,60 @@
           toast(val);
         }
       };
+      const ckCouponBtn = document.getElementById('checkout-coupon-btn');
+      if (ckCouponBtn) ckCouponBtn.onclick = () => {
+        captureCheckoutDraftFromForm(document.getElementById('checkout-form'));
+        const code = (document.getElementById('checkout-coupon-input').value || '').trim().toUpperCase();
+        if (COUPONS[code]) {
+          ui.couponCode = code;
+          ui.couponPct = COUPONS[code].pct;
+          toast(`Coupon ${code} applied (${COUPONS[code].label})`);
+        } else {
+          ui.couponCode = '';
+          ui.couponPct = 0;
+          toast('Invalid coupon. Try SHYAM15 or WELCOME10');
+        }
+        renderApp();
+      };
+
+      const retryBtn = document.getElementById('retry-payment-btn');
+      if (retryBtn) retryBtn.onclick = () => {
+        const f = document.getElementById('checkout-form');
+        if (f && f.reportValidity()) f.requestSubmit();
+      };
+      const dismissErr = document.getElementById('dismiss-payment-error-btn');
+      if (dismissErr) dismissErr.onclick = () => { ui.paymentError = null; renderApp(); };
+
       const ckForm = document.getElementById('checkout-form');
       if (ckForm) {
-        ckForm.querySelectorAll('input[name="delivery"]').forEach(r => r.onchange = (e) => { ui.deliveryMode = e.target.value; renderApp(); });
-        ckForm.querySelectorAll('input[name="payment"]').forEach(r => r.onchange = (e) => { ui.paymentMethod = e.target.value; renderApp(); });
+        ckForm.querySelectorAll('input[name="delivery"]').forEach(r => r.onchange = (e) => {
+          captureCheckoutDraftFromForm(ckForm);
+          ui.deliveryMode = e.target.value;
+          renderApp();
+        });
+        ckForm.querySelectorAll('input[name="payment"]').forEach(r => r.onchange = (e) => {
+          captureCheckoutDraftFromForm(ckForm);
+          ui.paymentMethod = e.target.value;
+          renderApp();
+        });
         ckForm.onsubmit = (e) => {
           e.preventDefault();
+          if (ui.checkoutSubmitting) return;
           if (calcTotals().hasUnpriced) {
             toast('Please set prices in Admin before checkout');
             return;
           }
           const fd = new FormData(ckForm);
           const info = {
-            name: fd.get('name'),
-            email: fd.get('email'),
-            city: fd.get('city'),
-            pin: fd.get('pin'),
-            payment: ui.paymentMethod,
-            utr: fd.get('utr') ? String(fd.get('utr')).trim() : ''
+            name: String(fd.get('name') || '').trim(),
+            email: String(fd.get('email') || '').trim(),
+            phone: String(fd.get('phone') || '').trim(),
+            pin: String(fd.get('pin') || '').trim(),
+            address: String(fd.get('address') || '').trim(),
+            city: String(fd.get('city') || '').trim(),
+            state: String(fd.get('state') || 'Chhattisgarh').trim()
           };
-          if (ui.paymentMethod === 'razorpay') {
-            ui.pendingOrderData = info;
-            document.getElementById('rzp-amount').textContent = inr(calcTotals().total);
-            document.getElementById('razorpay-modal').classList.remove('hidden');
-          } else {
-            finalizeOrder(info);
-          }
+          startCheckoutPayment(info);
         };
       }
 
@@ -2302,7 +2806,11 @@
       if (trackLast) trackLast.onclick = () => navigate('account');
 
       const tf = document.getElementById('track-form');
-      if (tf) tf.onsubmit = (e) => { e.preventDefault(); ui.trackQuery = document.getElementById('track-input').value.trim(); renderApp(); };
+      if (tf) tf.onsubmit = (e) => {
+        e.preventDefault();
+        ui.trackQuery = document.getElementById('track-input').value.trim();
+        fetchRemoteOrderTrack(ui.trackQuery);
+      };
 
       const tabL = document.getElementById('auth-tab-login');
       const tabR = document.getElementById('auth-tab-reg');
@@ -2376,37 +2884,69 @@
       };
 
       const lockBtn = document.getElementById('admin-lock-btn');
-      if (lockBtn) lockBtn.onclick = () => { ui.adminAuthed = false; toast('Admin locked'); renderApp(); };
-
-      const setupForm = document.getElementById('admin-setup-form');
-      if (setupForm) setupForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const fd = new FormData(setupForm);
-        const email = String(fd.get('email')).trim().toLowerCase();
-        const pass = String(fd.get('pass'));
-        const hash = await sha256Hex(pass);
-        try {
-          localStorage.setItem('shyam_admin_email_v1', email);
-          localStorage.setItem('shyam_admin_hash_v1', hash);
-        } catch (_) {}
-        ui.adminAuthed = true;
-        toast('Admin access initialized');
+      if (lockBtn) lockBtn.onclick = async () => {
+        await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+        ui.adminAuthed = false;
+        ui.adminEmail = null;
+        ui.adminOrders = [];
+        ui.adminPayments = [];
+        toast('Admin signed out');
         renderApp();
       };
+
+      const recheckBtn = document.getElementById('admin-recheck-btn');
+      if (recheckBtn) recheckBtn.onclick = () => checkAdminSession();
+
+      const refreshBtn = document.getElementById('admin-refresh-btn');
+      if (refreshBtn) refreshBtn.onclick = () => loadAdminOverview();
+
+      const adminSearchForm = document.getElementById('admin-search-form');
+      if (adminSearchForm) adminSearchForm.onsubmit = (e) => {
+        e.preventDefault();
+        ui.adminSearch = (document.getElementById('admin-search-input').value || '').trim();
+        loadAdminOverview();
+      };
+
+      document.querySelectorAll('[data-adm-pay-filter]').forEach(btn => {
+        btn.onclick = () => {
+          ui.adminPaymentFilter = btn.dataset.admPayFilter;
+          loadAdminOverview();
+        };
+      });
 
       const adminLoginForm = document.getElementById('admin-login-form');
       if (adminLoginForm) adminLoginForm.onsubmit = async (e) => {
         e.preventDefault();
+        ui.adminError = '';
         const fd = new FormData(adminLoginForm);
         const email = String(fd.get('email')).trim().toLowerCase();
-        const pass = String(fd.get('pass'));
-        const hash = await sha256Hex(pass);
-        if (email === getAdminEmail() && hash === getAdminHash()) {
+        const password = String(fd.get('pass'));
+        try {
+          const res = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ email, password })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.status === 503) {
+            ui.adminConfigured = false;
+            ui.adminError = data.error || 'Admin auth is not configured on the server.';
+            renderApp();
+            return;
+          }
+          if (!res.ok) {
+            ui.adminError = data.error || 'Invalid administrator credentials';
+            renderApp();
+            return;
+          }
           ui.adminAuthed = true;
+          ui.adminEmail = data.email;
           toast('Admin authenticated');
+          await loadAdminOverview();
+        } catch (_) {
+          ui.adminError = 'Network error reaching authentication server.';
           renderApp();
-        } else {
-          toast('Invalid administrator credentials');
         }
       };
 
@@ -2458,13 +2998,25 @@
         renderApp();
       };
       document.querySelectorAll('[data-adm-status]').forEach(sel => {
-        sel.onchange = (e) => {
-          const o = db.orders.find(x => x.id === sel.dataset.admStatus);
-          if (o) {
-            o.status = e.target.value;
-            saveStore('shyam_db_orders_v3', db.orders);
-            toast(`Order ${o.id} → ${o.status}`);
-            renderApp();
+        sel.onchange = async (e) => {
+          const orderId = sel.dataset.admStatus;
+          const status = e.target.value;
+          try {
+            const res = await fetch('/api/admin/orders', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ orderId, status })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              toast(data.error || 'Failed to update status');
+              return;
+            }
+            toast(`Order ${orderId} → ${status}`);
+            await loadAdminOverview();
+          } catch (_) {
+            toast('Network error updating order status');
           }
         };
       });
@@ -2475,6 +3027,7 @@
       const nav = e.target.closest('[data-nav]');
       if (nav) {
         navigate(nav.dataset.nav, { category: nav.dataset.cat });
+        if (nav.dataset.nav === 'admin') checkAdminSession();
         return;
       }
       const openProd = e.target.closest('[data-open-product]');
@@ -2531,7 +3084,7 @@
       const aStock = e.target.closest('[data-adm-stock]');
       if (aStock) {
         const p = db.products.find(x => x.id === aStock.dataset.admStock);
-        if (p) { p.stock = Math.max(0, (p.stock === null || p.stock === undefined ? 0 : p.stock) + Number(aStock.dataset.delta)); saveStore('shyam_db_products_v5', db.products); renderApp(); }
+        if (p) { p.stock = Math.max(0, (p.stock === null || p.stock === undefined ? 0 : p.stock) + Number(aStock.dataset.delta)); saveStore('shyam_db_products_v5', db.products); syncProductToServer(p, 'PUT'); renderApp(); }
         return;
       }
       const aSold = e.target.closest('[data-adm-soldout]');
@@ -2542,6 +3095,7 @@
           p.available = isCurrentlySoldOut;
           if (isCurrentlySoldOut && (p.stock === 0)) p.stock = 1;
           saveStore('shyam_db_products_v5', db.products);
+          syncProductToServer(p, 'PUT');
           renderApp();
           toast(p.available ? 'Marked In Stock' : 'Marked Sold Out');
         }
@@ -2611,23 +3165,7 @@
     document.getElementById('size-close-btn').onclick = () => document.getElementById('size-modal').classList.add('hidden');
     document.getElementById('size-backdrop').onclick = () => document.getElementById('size-modal').classList.add('hidden');
 
-    // Razorpay Modal
-    document.querySelectorAll('.rzp-tab').forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll('.rzp-tab').forEach(b => b.className = 'rzp-tab px-3 py-1.5 bg-bone text-obsidian');
-        btn.className = 'rzp-tab px-3 py-1.5 bg-obsidian text-ivory font-medium';
-        const mode = btn.dataset.rzpTab;
-        const panel = document.getElementById('rzp-panel');
-        if (mode === 'upi') panel.innerHTML = `<label class="block text-[10px] uppercase tracking-wider text-stone">Enter UPI ID</label><input type="text" value="identity@okicici" class="w-full border border-obsidian/20 px-3 py-2.5 text-sm focus:outline-none" />`;
-        else if (mode === 'card') panel.innerHTML = `<label class="block text-[10px] uppercase tracking-wider text-stone">Card Number (Simulated)</label><input type="text" value="4111 •••• •••• 1111" class="w-full border border-obsidian/20 px-3 py-2.5 text-sm focus:outline-none" />`;
-        else panel.innerHTML = `<label class="block text-[10px] uppercase tracking-wider text-stone">Select Bank</label><select class="w-full border border-obsidian/20 px-3 py-2.5 text-sm bg-white"><option>HDFC Bank</option><option>ICICI Bank</option><option>State Bank of India</option><option>Axis Bank</option></select>`;
-      };
-    });
-    document.getElementById('rzp-cancel-btn').onclick = () => document.getElementById('razorpay-modal').classList.add('hidden');
-    document.getElementById('rzp-pay-btn').onclick = () => {
-      document.getElementById('razorpay-modal').classList.add('hidden');
-      if (ui.pendingOrderData) { finalizeOrder(ui.pendingOrderData); ui.pendingOrderData = null; }
-    };
+    // Live Razorpay Standard Checkout is invoked from startCheckoutPayment().
 
     // PDP Zoom Lightbox
     document.getElementById('zoom-close-btn').onclick = () => document.getElementById('zoom-modal').classList.add('hidden');
@@ -2740,8 +3278,12 @@
     document.getElementById('admin-del-cancel').onclick = () => { ui.deleteTargetId = null; document.getElementById('admin-del-modal').classList.add('hidden'); };
     document.getElementById('admin-del-confirm').onclick = () => {
       if (ui.deleteTargetId) {
-        db.products = db.products.filter(x => x.id !== ui.deleteTargetId);
+        const delId = ui.deleteTargetId;
+        db.products = db.products.filter(x => x.id !== delId);
         saveStore('shyam_db_products_v5', db.products);
+        if (ui.adminAuthed) {
+          fetch(`/api/admin/products?id=${encodeURIComponent(delId)}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
+        }
         ui.deleteTargetId = null;
         document.getElementById('admin-del-modal').classList.add('hidden');
         renderApp();
@@ -2833,8 +3375,11 @@
         });
         toast(`Added ${name} to catalog`);
       }
+      const savedProdRef = ui.editingProductId ? db.products.find(x => x.id === ui.editingProductId) : db.products[0];
+      const saveMethod = ui.editingProductId ? 'PUT' : 'POST';
       ui.editingProductId = null;
       saveStore('shyam_db_products_v5', db.products);
+      if (savedProdRef) syncProductToServer(savedProdRef, saveMethod);
       document.getElementById('admin-prod-modal').classList.add('hidden');
       e.target.reset();
       renderApp();
@@ -2878,7 +3423,15 @@
     setTimeout(dismissPreloader, 1600);
 
     // Boot
+    const urlParams = new URLSearchParams(window.location.search);
+    const trackParam = urlParams.get('track');
+    if (trackParam) {
+      ui.trackQuery = trackParam.trim();
+      ui.route = 'account';
+    }
     renderApp();
+    loadServerConfigAndCatalog();
+    if (trackParam) fetchRemoteOrderTrack(trackParam.trim());
   </script>
 </body>
 </html>
