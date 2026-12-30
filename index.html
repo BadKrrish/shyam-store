@@ -1416,7 +1416,7 @@
                   <div class="flex justify-between text-stone"><span>Shipping</span><span>${t.shipping === 0 ? 'FREE' : inr(t.shipping)}</span></div>
                   <div class="flex justify-between font-semibold text-base pt-3 border-t border-obsidian/10"><span>Total</span><span>${inr(t.total)}</span></div>
                 </div>
-                <p class="text-[11px] text-stone">${t.subtotal >= 2999 ? '✓ Unlocked Free Express Shipping' : `Add ${inr(2999 - t.subtotal)} more for Free Shipping`}</p>
+                <p class="text-[11px] text-stone">${Math.max(0, t.subtotal - t.discount) >= 2999 ? '✓ Unlocked Free Standard Shipping' : `Add ${inr(2999 - Math.max(0, t.subtotal - t.discount))} more for Free Standard Shipping`}</p>
                 <button type="button" data-nav="checkout" class="w-full bg-obsidian text-ivory py-3.5 text-[11px] tracking-label uppercase font-semibold hover:bg-accent transition-colors">Proceed to Checkout</button>
               </div>
             </div>
@@ -1435,6 +1435,45 @@
       if (title) document.getElementById('proc-title').textContent = title;
       if (sub) document.getElementById('proc-sub').textContent = sub;
       modal.classList.toggle('hidden', !show);
+    }
+
+    const CHECKOUT_SESSION_KEY = 'shyam_checkout_session_v1';
+
+    function saveCheckoutSession() {
+      try {
+        sessionStorage.setItem(CHECKOUT_SESSION_KEY, JSON.stringify({
+          draft: ui.checkoutDraft,
+          deliveryMode: ui.deliveryMode,
+          paymentMethod: ui.paymentMethod,
+          couponCode: ui.couponCode
+        }));
+      } catch (_) {}
+    }
+
+    function loadCheckoutSession() {
+      try {
+        const raw = sessionStorage.getItem(CHECKOUT_SESSION_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved && saved.draft && typeof saved.draft === 'object') {
+          ui.checkoutDraft = { ...ui.checkoutDraft, ...saved.draft };
+        }
+        if (saved?.deliveryMode === 'express' || saved?.deliveryMode === 'standard') {
+          ui.deliveryMode = saved.deliveryMode;
+        }
+        if (saved?.paymentMethod === 'cod' || saved?.paymentMethod === 'razorpay') {
+          ui.paymentMethod = saved.paymentMethod;
+        }
+        if (saved?.couponCode && typeof COUPONS !== 'undefined' && COUPONS[saved.couponCode]) {
+          ui.couponCode = saved.couponCode;
+          ui.couponPct = COUPONS[saved.couponCode].pct;
+        }
+      } catch (_) {}
+    }
+
+    function clearCheckoutSession() {
+      ui.checkoutDraft = { name: '', email: '', phone: '', pin: '', address: '', city: '', state: 'Chhattisgarh' };
+      try { sessionStorage.removeItem(CHECKOUT_SESSION_KEY); } catch (_) {}
     }
 
     function hydrateCheckoutDraft() {
@@ -1463,6 +1502,7 @@
         city: String(fd.get('city') || ''),
         state: String(fd.get('state') || 'Chhattisgarh')
       };
+      saveCheckoutSession();
     }
 
     function renderCheckoutSteps(activeStep) {
@@ -2398,6 +2438,7 @@
       ui.lastOrder = orderSummary;
       ui.trackedOrderRemote = orderSummary;
       ui.trackQuery = orderSummary.id;
+      clearCheckoutSession();
       saveStore('shyam_db_orders_v3', db.orders);
       saveStore('shyam_db_cart_v3', db.cart);
       syncBadges();
@@ -2522,6 +2563,7 @@
       ui.checkoutSubmitting = true;
       ui.paymentError = null;
       ui.checkoutDraft = { ...info };
+      saveCheckoutSession();
       setProcessingOverlay(true, 'Creating Secure Order…', 'Calculating verified totals on our server.');
 
       const payload = {
@@ -2565,6 +2607,14 @@
           return;
         }
 
+        if (!data.keyId || !data.razorpayOrderId || !Number.isFinite(Number(data.amountPaise)) || Number(data.amountPaise) < 100) {
+          setProcessingOverlay(false);
+          ui.checkoutSubmitting = false;
+          ui.paymentError = { message: 'Server returned an incomplete payment order. Please retry.' };
+          renderApp();
+          return;
+        }
+
         // Razorpay Standard Checkout path — dynamically ensure SDK is ready (retrying if an earlier load failed)
         const sdkReady = await new Promise((resolve) => {
           if (typeof window.Razorpay === 'function') return resolve(true);
@@ -2597,6 +2647,9 @@
         const rzpOrderId = data.razorpayOrderId;
         let paymentSucceeded = false;
 
+        // Explicitly use Indian Standard Checkout (one_click_checkout: false) so Razorpay
+        // does not switch to Magic Checkout / 1CC and re-prompt for address/PIN code.
+        // Only documented prefill fields (name, email, contact) are passed.
         const rzp = new window.Razorpay({
           key: data.keyId,
           amount: data.amountPaise,
@@ -2604,6 +2657,7 @@
           name: 'SHYAM-WEAR — THE IDENTITY',
           description: `Order ${orderId}`,
           order_id: rzpOrderId,
+          one_click_checkout: false,
           retry: {
             enabled: true,
             max_count: 3
@@ -2777,6 +2831,7 @@
           ui.couponPct = 0;
           toast('Invalid coupon. Try SHYAM15');
         }
+        saveCheckoutSession();
         renderApp();
       };
 
@@ -2802,6 +2857,7 @@
           ui.couponPct = 0;
           toast('Invalid coupon. Try SHYAM15 or WELCOME10');
         }
+        saveCheckoutSession();
         renderApp();
       };
 
@@ -2815,14 +2871,20 @@
 
       const ckForm = document.getElementById('checkout-form');
       if (ckForm) {
+        ckForm.addEventListener('input', () => captureCheckoutDraftFromForm(ckForm));
+        ckForm.querySelectorAll('select[name="state"]').forEach(sel => sel.onchange = () => {
+          captureCheckoutDraftFromForm(ckForm);
+        });
         ckForm.querySelectorAll('input[name="delivery"]').forEach(r => r.onchange = (e) => {
           captureCheckoutDraftFromForm(ckForm);
           ui.deliveryMode = e.target.value;
+          saveCheckoutSession();
           renderApp();
         });
         ckForm.querySelectorAll('input[name="payment"]').forEach(r => r.onchange = (e) => {
           captureCheckoutDraftFromForm(ckForm);
           ui.paymentMethod = e.target.value;
+          saveCheckoutSession();
           renderApp();
         });
         ckForm.onsubmit = (e) => {
@@ -3473,6 +3535,7 @@
       ui.trackQuery = trackParam.trim();
       ui.route = 'account';
     }
+    loadCheckoutSession();
     renderApp();
     loadServerConfigAndCatalog();
     if (trackParam) fetchRemoteOrderTrack(trackParam.trim());
