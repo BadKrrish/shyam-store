@@ -124,7 +124,7 @@ export default async function handler(req, res) {
           category,
           tags: Array.isArray(body?.tags) && body.tags.length ? body.tags : [category, 'Men’s Wear', 'New Arrivals'],
           colors: Array.isArray(body?.colors) && body.colors.length ? body.colors : [{ name: 'Black', hex: '#181817' }],
-          sizes: Array.isArray(body?.sizes) && body.sizes.length ? body.sizes : ['S', 'M', 'L', 'XL', 'XXL'],
+          sizes: Array.isArray(body?.sizes) && body.sizes.length ? body.sizes : ['M'],
           img: typeof body?.img === 'string' ? body.img : null,
           images: body?.images && typeof body.images === 'object' ? body.images : {},
           desc: String(body?.desc || '').trim().slice(0, 1000),
