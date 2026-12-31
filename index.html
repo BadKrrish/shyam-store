@@ -875,7 +875,6 @@
       const discount = Math.round(subtotal * ui.couponPct);
       const afterDisc = Math.max(0, subtotal - discount);
       let shipping = afterDisc === 0 ? 0 : (afterDisc >= 2999 ? 0 : 199);
-      if (ui.deliveryMode === 'express' && afterDisc > 0) shipping = 299;
       const codFee = ui.paymentMethod === 'cod' && afterDisc > 0 ? 49 : 0;
       return { subtotal, discount, shipping, codFee, total: afterDisc + shipping + codFee, hasUnpriced };
     }
@@ -1450,9 +1449,7 @@
         if (saved && saved.draft && typeof saved.draft === 'object') {
           ui.checkoutDraft = { ...ui.checkoutDraft, ...saved.draft };
         }
-        if (saved?.deliveryMode === 'express' || saved?.deliveryMode === 'standard') {
-          ui.deliveryMode = saved.deliveryMode;
-        }
+        ui.deliveryMode = 'standard';
         if (saved?.paymentMethod === 'cod' || saved?.paymentMethod === 'razorpay') {
           ui.paymentMethod = saved.paymentMethod;
         }
@@ -1667,19 +1664,7 @@
               </div>
 
               <div class="border border-obsidian/10 p-5 sm:p-6 bg-white space-y-3">
-                <h2 class="text-xs tracking-label uppercase font-semibold">2. Delivery Speed</h2>
-                <label class="flex items-center justify-between border ${ui.deliveryMode === 'standard' ? 'border-obsidian bg-bone/50' : 'border-obsidian/15'} p-3.5 cursor-pointer text-sm transition-colors">
-                  <span class="flex items-center gap-3"><input type="radio" name="delivery" value="standard" ${ui.deliveryMode === 'standard' ? 'checked' : ''} class="accent-obsidian" /> Standard Delivery (3–5 business days)</span>
-                  <span class="font-medium">${Math.max(0, t.subtotal - t.discount) >= 2999 ? 'FREE' : '₹199'}</span>
-                </label>
-                <label class="flex items-center justify-between border ${ui.deliveryMode === 'express' ? 'border-obsidian bg-bone/50' : 'border-obsidian/15'} p-3.5 cursor-pointer text-sm transition-colors">
-                  <span class="flex items-center gap-3"><input type="radio" name="delivery" value="express" ${ui.deliveryMode === 'express' ? 'checked' : ''} class="accent-obsidian" /> Express Air Dispatch (1–2 business days)</span>
-                  <span class="font-medium">₹299</span>
-                </label>
-              </div>
-
-              <div class="border border-obsidian/10 p-5 sm:p-6 bg-white space-y-3">
-                <h2 class="text-xs tracking-label uppercase font-semibold">3. Payment Method</h2>
+                <h2 class="text-xs tracking-label uppercase font-semibold">2. Payment Method</h2>
 
                 <label class="block border ${ui.paymentMethod === 'razorpay' ? 'border-obsidian bg-bone/40' : 'border-obsidian/15'} p-4 cursor-pointer transition-colors">
                   <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -2863,12 +2848,6 @@
         ckForm.addEventListener('input', () => captureCheckoutDraftFromForm(ckForm));
         ckForm.querySelectorAll('select[name="state"]').forEach(sel => sel.onchange = () => {
           captureCheckoutDraftFromForm(ckForm);
-        });
-        ckForm.querySelectorAll('input[name="delivery"]').forEach(r => r.onchange = (e) => {
-          captureCheckoutDraftFromForm(ckForm);
-          ui.deliveryMode = e.target.value;
-          saveCheckoutSession();
-          renderApp();
         });
         ckForm.querySelectorAll('input[name="payment"]').forEach(r => r.onchange = (e) => {
           captureCheckoutDraftFromForm(ckForm);
