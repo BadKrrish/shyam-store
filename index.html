@@ -666,7 +666,7 @@
         category: 'Oversized T-Shirts',
         tags: ['Men’s Wear', 'Oversized T-Shirts', 'New Arrivals', 'Best Sellers'],
         colors: [{ name: 'Black & White', hex: '#141413' }],
-        sizes: ['S', 'M', 'L', 'XL', 'XXL'],
+        sizes: ['M'],
         img: IMGS.prodJerseyTee,
         images: {
           front: null,
@@ -685,7 +685,7 @@
         category: 'Hoodies & Sweatshirts',
         tags: ['Men’s Wear', 'Hoodies & Sweatshirts', 'New Arrivals', 'Best Sellers'],
         colors: [{ name: 'Ivory & Black Stripe', hex: '#EDEAE2' }],
-        sizes: ['S', 'M', 'L', 'XL', 'XXL'],
+        sizes: ['M'],
         img: IMGS.prodStripedKnit,
         images: {
           front: null,
@@ -704,7 +704,7 @@
         category: 'Hoodies & Sweatshirts',
         tags: ['Men’s Wear', 'Hoodies & Sweatshirts', 'Jeans & Trousers', 'New Arrivals', 'Best Sellers'],
         colors: [{ name: 'Black & Speckled Grey', hex: '#181817' }],
-        sizes: ['S', 'M', 'L', 'XL', 'XXL'],
+        sizes: ['M'],
         img: IMGS.prodTexturedHoodie,
         images: {
           front: null,
@@ -723,7 +723,7 @@
         category: 'Jackets',
         tags: ['Men’s Wear', 'Jackets', 'New Arrivals', 'Best Sellers'],
         colors: [{ name: 'White & Grey Block', hex: '#D8D8D6' }],
-        sizes: ['S', 'M', 'L', 'XL', 'XXL'],
+        sizes: ['M'],
         img: IMGS.prodOffGridJacket,
         images: {
           front: null,
@@ -742,7 +742,7 @@
         category: 'Oversized T-Shirts',
         tags: ['Men’s Wear', 'Oversized T-Shirts', 'Jeans & Trousers', 'New Arrivals', 'Best Sellers'],
         colors: [{ name: 'Black', hex: '#121211' }],
-        sizes: ['S', 'M', 'L', 'XL', 'XXL'],
+        sizes: ['M'],
         img: IMGS.prodBlackTee,
         images: {
           front: null,
@@ -799,10 +799,10 @@
       detailView: 'model',
       editingProductId: null,
       adminAuthed: false,
-      editSizes: ['S', 'M', 'L', 'XL', 'XXL'],
+      editSizes: ['M'],
       editColors: [],
       deleteTargetId: null,
-      filters: { category: 'All', size: 'All', color: 'All', maxPrice: 12000, sort: 'featured' },
+      filters: { category: 'All', size: 'All', color: 'All', sort: 'featured' },
       couponCode: '',
       couponPct: 0,
       deliveryMode: 'standard',
@@ -1139,14 +1139,13 @@
         const matchCat = f.category === 'All' || p.category === f.category || p.tags.includes(f.category);
         const matchSize = f.size === 'All' || p.sizes.includes(f.size);
         const matchColor = f.color === 'All' || p.colors.some(c => c.name.toLowerCase().includes(f.color.toLowerCase()));
-        const matchPrice = p.price <= f.maxPrice;
-        return matchCat && matchSize && matchColor && matchPrice;
+        return matchCat && matchSize && matchColor;
       });
       if (f.sort === 'price-asc') items.sort((a, b) => a.price - b.price);
       if (f.sort === 'price-desc') items.sort((a, b) => b.price - a.price);
       if (f.sort === 'newest') items.reverse();
 
-      const sizes = ['All', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'One Size'];
+      const sizes = ['All', 'M'];
       const colors = ['All', 'Black', 'White', 'Beige', 'Grey', 'Brown'];
 
       return `
@@ -1199,13 +1198,6 @@
                   `).join('')}
                 </div>
               </div>
-              <div>
-                <div class="flex justify-between text-[10px] tracking-label uppercase text-stone mb-2">
-                  <span>Max Price</span>
-                  <span class="text-obsidian font-semibold">${inr(f.maxPrice)}</span>
-                </div>
-                <input id="shop-price-range" type="range" min="1500" max="12000" step="500" value="${f.maxPrice}" class="w-full accent-obsidian cursor-pointer" />
-              </div>
             </aside>
 
             <!-- Product Grid -->
@@ -1213,7 +1205,7 @@
               ${items.length === 0 ? `
                 <div class="border border-dashed border-obsidian/20 p-14 text-center">
                   <p class="font-serif text-2xl mb-2">No matching items</p>
-                  <p class="text-xs text-stone mb-5">Adjust your size, color, or price filters.</p>
+                  <p class="text-xs text-stone mb-5">Adjust your size or color filters.</p>
                   <button type="button" id="empty-reset-filters" class="bg-obsidian text-ivory px-6 py-2.5 text-[10px] tracking-label uppercase">Reset Filters</button>
                 </div>
               ` : `
@@ -2780,14 +2772,11 @@
       const sortEl = document.getElementById('shop-sort');
       if (sortEl) sortEl.onchange = (e) => { ui.filters.sort = e.target.value; renderApp(); };
 
-      const pr = document.getElementById('shop-price-range');
-      if (pr) pr.oninput = (e) => { ui.filters.maxPrice = Number(e.target.value); renderApp(); };
-
       const clr = document.getElementById('clear-filters-btn');
-      if (clr) clr.onclick = () => { ui.filters = { category: 'All', size: 'All', color: 'All', maxPrice: 12000, sort: 'featured' }; renderApp(); };
+      if (clr) clr.onclick = () => { ui.filters = { category: 'All', size: 'All', color: 'All', sort: 'featured' }; renderApp(); };
 
       const eClr = document.getElementById('empty-reset-filters');
-      if (eClr) eClr.onclick = () => { ui.filters = { category: 'All', size: 'All', color: 'All', maxPrice: 12000, sort: 'featured' }; renderApp(); };
+      if (eClr) eClr.onclick = () => { ui.filters = { category: 'All', size: 'All', color: 'All', sort: 'featured' }; renderApp(); };
 
       const sg = document.getElementById('open-size-guide');
       if (sg) sg.onclick = () => document.getElementById('size-modal').classList.remove('hidden');
@@ -2981,7 +2970,7 @@
       const addOpen = document.getElementById('admin-open-add');
       if (addOpen) addOpen.onclick = () => {
         ui.editingProductId = null;
-        ui.editSizes = ['S', 'M', 'L', 'XL', 'XXL'];
+        ui.editSizes = ['M'];
         ui.editColors = [{ name: 'Black', hex: '#181817' }];
         document.getElementById('admin-modal-title').textContent = 'Add New Product';
         document.getElementById('admin-add-form').reset();
@@ -3308,7 +3297,7 @@
         document.getElementById('adm-available').value = p.available === false ? 'false' : 'true';
         document.getElementById('adm-category').value = p.category;
         document.getElementById('adm-desc').value = p.desc || '';
-        ui.editSizes = [...(p.sizes || ['S', 'M', 'L', 'XL', 'XXL'])];
+        ui.editSizes = [...(p.sizes || ['M'])];
         ui.editColors = (p.colors || []).map(c => ({ ...c }));
         renderAdminChips();
         document.getElementById('adm-img-front').value = '';
@@ -3437,7 +3426,7 @@
       const available = document.getElementById('adm-available').value === 'true';
       const cat = document.getElementById('adm-category').value;
       const colorsArr = ui.editColors.length ? ui.editColors.map(c => ({ ...c })) : [{ name: 'Original', hex: '#1E1D1B' }];
-      const sizesArr = ui.editSizes.length ? [...ui.editSizes] : ['S', 'M', 'L', 'XL', 'XXL'];
+      const sizesArr = ui.editSizes.length ? [...ui.editSizes] : ['M'];
       const desc = document.getElementById('adm-desc').value.trim();
 
       const frontUrl = await readFileAsDataURL(document.getElementById('adm-img-front'));
