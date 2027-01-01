@@ -8,9 +8,11 @@
   <meta property="og:title" content="SHYAM — Wear Your Identity." />
   <meta property="og:description" content="Redefine your style. Express who you are. Contemporary affordable luxury apparel." />
   <title>SHYAM — Wear Your Identity.</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230F0F0E'/%3E%3Ctext x='50%25' y='54%25' text-anchor='middle' dominant-baseline='middle' font-family='Georgia,serif' font-size='40' fill='%23FAF8F5'%3ES%3C/text%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer onload="this.dataset.rzpState='loaded'" onerror="this.dataset.rzpState='error'"></script>
+  <script src="/showcase-3d.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
@@ -263,6 +265,101 @@
     }
     .check-pop { animation: checkPop 0.5s var(--ease-luxury) forwards; }
 
+    /* --- Interactive 3D Hero Showcase & Product Card Tilt --- */
+    .hero-3d-scrim {
+      background:
+        radial-gradient(ellipse 60% 65% at 72% 48%, rgba(230,223,213,0.08) 0%, rgba(15,15,14,0.88) 62%, rgba(15,15,14,0.98) 100%),
+        linear-gradient(90deg, rgba(15,15,14,0.97) 0%, rgba(15,15,14,0.88) 44%, rgba(15,15,14,0.52) 100%);
+    }
+    #hero-3d-stage {
+      touch-action: pan-y;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #hero-3d-stage.is-dragging { cursor: grabbing; }
+    #hero-3d-stage canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      outline: none;
+    }
+    #hero-3d-loader {
+      transition: opacity 0.45s var(--ease-luxury), visibility 0.45s ease;
+    }
+    #hero-3d-loader.is-ready {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    #hero-3d-hint {
+      transition: opacity 0.4s ease;
+    }
+    #hero-3d-hint.is-hidden {
+      opacity: 0;
+    }
+    .hero-3d-panel {
+      background: rgba(15, 15, 14, 0.72);
+      border: 1px solid rgba(230, 223, 213, 0.14);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .ctrl-3d-btn {
+      color: rgba(250, 248, 245, 0.68);
+      border: 1px solid rgba(230, 223, 213, 0.16);
+      background: transparent;
+      transition: all 0.28s var(--ease-luxury);
+      white-space: nowrap;
+    }
+    .ctrl-3d-btn:hover {
+      color: #FAF8F5;
+      border-color: rgba(230, 223, 213, 0.45);
+      background: rgba(250, 248, 245, 0.06);
+    }
+    .ctrl-3d-btn.is-active {
+      color: #0F0F0E;
+      background: #FAF8F5;
+      border-color: #FAF8F5;
+    }
+    .ctrl-3d-swatch {
+      position: relative;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      border: 1px solid rgba(250, 248, 245, 0.28);
+      transition: transform 0.25s var(--ease-luxury), box-shadow 0.25s ease;
+    }
+    .ctrl-3d-swatch:hover { transform: scale(1.1); }
+    .ctrl-3d-swatch.is-active {
+      box-shadow: 0 0 0 2px #0F0F0E, 0 0 0 3.5px #FAF8F5;
+      transform: scale(1.06);
+    }
+    .product-tilt-surface {
+      position: relative;
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: box-shadow 0.35s var(--ease-luxury);
+    }
+    .product-card.is-tilting .product-tilt-surface {
+      box-shadow: 0 18px 36px -18px rgba(15, 15, 14, 0.28);
+    }
+    .product-tilt-glare {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      opacity: var(--tilt-glare-o, 0);
+      transition: opacity 0.35s ease;
+      background: radial-gradient(
+        circle at var(--tilt-glare-x, 50%) var(--tilt-glare-y, 50%),
+        rgba(255, 252, 245, 0.24) 0%,
+        rgba(255, 252, 245, 0.06) 36%,
+        rgba(255, 252, 245, 0) 68%
+      );
+      mix-blend-mode: soft-light;
+    }
+
     /* Respect reduced motion accessibility */
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -271,6 +368,8 @@
       }
       .reveal-text, .reveal-card, .hero-stagger > * { opacity: 1; transform: none; }
       #brand-preloader { display: none; }
+      .product-tilt-surface { transform: none !important; }
+      .product-tilt-glare { display: none; }
     }
   </style>
 </head>
@@ -912,19 +1011,22 @@
       const lowStock = p.stock !== null && p.stock !== undefined && p.stock > 0 && p.stock <= 10;
       return `
         <article class="product-card reveal-card group flex flex-col">
-          <div class="relative aspect-[3/4] w-full overflow-hidden bg-bone mb-3 cursor-pointer" data-open-product="${p.id}">
-            <img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover object-top card-zoom" />
-            <div class="absolute top-3 left-3 flex flex-col gap-1">
-              ${p.tags.includes('New Arrivals') ? `<span class="bg-obsidian text-ivory text-[9px] tracking-label uppercase px-2 py-0.5">New</span>` : ''}
-              ${lowStock ? `<span class="bg-ivory/95 text-obsidian text-[9px] tracking-wider uppercase px-2 py-0.5">Only ${p.stock} left</span>` : ''}
-            </div>
-            <button type="button" data-wish="${p.id}" aria-label="Wishlist"
-              class="absolute top-3 right-3 w-8 h-8 rounded-full bg-ivory/90 flex items-center justify-center ${wished ? 'text-obsidian' : 'text-stone hover:text-obsidian'}">
-              <i data-lucide="heart" class="w-3.5 h-3.5 ${wished ? 'fill-current' : ''}"></i>
-            </button>
-            <div class="quick-bar absolute inset-x-2.5 bottom-2.5 flex gap-1.5">
-              <button type="button" data-open-product="${p.id}" class="flex-1 bg-ivory/95 text-obsidian py-2 text-[10px] tracking-label uppercase font-medium hover:bg-obsidian hover:text-ivory transition-colors">View</button>
-              <button type="button" data-quick-add="${p.id}" class="btn-add-anim bg-obsidian text-ivory px-3.5 py-2 text-[10px] tracking-label uppercase font-medium hover:bg-accent transition-colors">+ Bag</button>
+          <div class="product-tilt-surface">
+            <div class="relative aspect-[3/4] w-full overflow-hidden bg-bone mb-3 cursor-pointer" data-open-product="${p.id}">
+              <img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover object-top card-zoom" />
+              <div class="product-tilt-glare" aria-hidden="true"></div>
+              <div class="absolute top-3 left-3 flex flex-col gap-1 z-[3]">
+                ${p.tags.includes('New Arrivals') ? `<span class="bg-obsidian text-ivory text-[9px] tracking-label uppercase px-2 py-0.5">New</span>` : ''}
+                ${lowStock ? `<span class="bg-ivory/95 text-obsidian text-[9px] tracking-wider uppercase px-2 py-0.5">Only ${p.stock} left</span>` : ''}
+              </div>
+              <button type="button" data-wish="${p.id}" aria-label="Wishlist"
+                class="absolute top-3 right-3 z-[3] w-8 h-8 rounded-full bg-ivory/90 flex items-center justify-center ${wished ? 'text-obsidian' : 'text-stone hover:text-obsidian'}">
+                <i data-lucide="heart" class="w-3.5 h-3.5 ${wished ? 'fill-current' : ''}"></i>
+              </button>
+              <div class="quick-bar absolute inset-x-2.5 bottom-2.5 z-[3] flex gap-1.5">
+                <button type="button" data-open-product="${p.id}" class="flex-1 bg-ivory/95 text-obsidian py-2 text-[10px] tracking-label uppercase font-medium hover:bg-obsidian hover:text-ivory transition-colors">View</button>
+                <button type="button" data-quick-add="${p.id}" class="btn-add-anim bg-obsidian text-ivory px-3.5 py-2 text-[10px] tracking-label uppercase font-medium hover:bg-accent transition-colors">+ Bag</button>
+              </div>
             </div>
           </div>
           <div class="flex items-start justify-between gap-2">
@@ -958,26 +1060,94 @@
       ];
       return `
         <div class="fade-view">
-          <!-- Hero -->
-          <section class="relative min-h-[88svh] sm:min-h-[92vh] flex items-end overflow-hidden bg-obsidian">
-            <img src="${getBanner('hero')}" alt="SHYAM Fashion Campaign" class="hero-motion-img absolute inset-0 lg:left-auto lg:right-0 lg:w-[52%] w-full h-full object-cover object-[50%_58%]" />
-            <div class="absolute inset-0 hero-gradient"></div>
-            <div class="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-16 sm:pb-24 pt-28">
-              <div class="max-w-xl hero-stagger">
-                <p class="text-[11px] tracking-brand uppercase text-sand mb-4">Collection 04 · 2026–27</p>
-                <h1 class="font-sans text-4xl sm:text-6xl lg:text-7xl font-semibold text-ivory leading-[1.02] tracking-tight mb-4">
-                  WEAR YOUR<br />IDENTITY.
-                </h1>
-                <p class="text-sm sm:text-base text-ivory/85 font-light max-w-md mb-8">
-                  Redefine your style. Express who you are.
-                </p>
-                <div class="flex flex-wrap gap-3.5">
-                  <button type="button" data-nav="shop" data-cat="All" class="bg-ivory text-obsidian px-8 py-3.5 text-[11px] tracking-label uppercase font-semibold hover:bg-sand transition-colors">
-                    Shop Now
-                  </button>
-                  <button type="button" data-nav="shop" data-cat="New Arrivals" class="border border-ivory/70 text-ivory px-7 py-3.5 text-[11px] tracking-label uppercase font-medium hover:bg-ivory/15 transition-colors">
-                    New Arrivals
-                  </button>
+          <!-- Hero with Interactive 3D Showcase -->
+          <section class="relative lg:min-h-[calc(100svh-96px)] flex items-center overflow-hidden bg-obsidian">
+            <img src="${getBanner('hero')}" alt="SHYAM Fashion Campaign" class="hero-motion-img absolute inset-0 w-full h-full object-cover object-[50%_40%] opacity-25 lg:opacity-20 pointer-events-none" />
+            <div class="absolute inset-0 hero-3d-scrim pointer-events-none"></div>
+            <div class="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-7 pb-9 sm:py-10 lg:py-6">
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+                <!-- Left: Editorial Copy & CTAs (Preserved) -->
+                <div class="lg:col-span-5 hero-stagger text-left">
+                  <p class="text-[11px] tracking-brand uppercase text-sand mb-2.5 sm:mb-3.5">Collection 04 · 2026–27</p>
+                  <h1 class="font-sans text-4xl sm:text-5xl xl:text-7xl font-semibold text-ivory leading-[1.02] tracking-tight mb-2.5 sm:mb-4">
+                    WEAR YOUR<br />IDENTITY.
+                  </h1>
+                  <p class="text-sm sm:text-base text-ivory/80 font-light max-w-md mb-5 sm:mb-7">
+                    Redefine your style. Express who you are.
+                  </p>
+                  <div class="flex flex-wrap gap-3">
+                    <button type="button" data-nav="shop" data-cat="All" class="bg-ivory text-obsidian px-7 sm:px-8 py-3 sm:py-3.5 text-[11px] tracking-label uppercase font-semibold hover:bg-sand transition-colors">
+                      Shop Now
+                    </button>
+                    <button type="button" data-nav="shop" data-cat="New Arrivals" class="border border-ivory/65 text-ivory px-6 sm:px-7 py-3 sm:py-3.5 text-[11px] tracking-label uppercase font-medium hover:bg-ivory/15 transition-colors">
+                      New Arrivals
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Right: Interactive Three.js 3D Showcase -->
+                <div id="hero-3d-showcase" class="lg:col-span-7 flex flex-col scroll-mt-20">
+                  <div class="relative w-full h-[320px] sm:h-[365px] lg:h-[395px] xl:h-[455px]">
+                    <!-- Top-left minimal spec label -->
+                    <div class="pointer-events-none absolute top-1.5 left-1.5 sm:top-2 sm:left-2 z-20 flex flex-col gap-0.5">
+                      <span id="hero-3d-spec" class="text-[10px] tracking-label uppercase text-sand/90 font-medium">280 GSM Heavyweight Boxy Jersey</span>
+                      <span id="hero-3d-detail" class="text-[10px] text-ivory/50 tracking-wide">Dropped Shoulder · Ribbed Crew Neck</span>
+                    </div>
+
+                    <!-- Top-right subtle reset angle button -->
+                    <button id="hero-3d-reset" type="button" aria-label="Reset 3D view" title="Reset view"
+                      class="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 z-20 w-8 h-8 rounded-full border border-ivory/20 bg-obsidian/55 text-ivory/75 hover:text-ivory hover:border-ivory/50 flex items-center justify-center transition-colors backdrop-blur-sm">
+                      <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    </button>
+
+                    <!-- Interactive Canvas Stage (touch-action: pan-y keeps vertical phone scroll smooth) -->
+                    <div id="hero-3d-stage" class="relative w-full h-full" role="region" aria-label="Interactive 3D garment viewer. Drag left or right to rotate.">
+                      <div id="hero-3d-loader" class="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
+                        <div class="luxury-spinner"></div>
+                        <span class="text-[10px] tracking-label uppercase text-sand/75">Loading 3D Studio</span>
+                      </div>
+                      <img id="hero-3d-fallback" src="${getBanner('hero')}" alt="SHYAM Collection" class="hidden w-full h-full object-cover object-[50%_28%] opacity-85" />
+                    </div>
+
+                    <!-- Subtle drag hint -->
+                    <div id="hero-3d-hint" class="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1 rounded-full bg-obsidian/65 border border-ivory/15 text-[9.5px] tracking-label uppercase text-ivory/75 backdrop-blur-sm whitespace-nowrap">
+                      <i data-lucide="move-horizontal" class="w-3 h-3 text-sand"></i>
+                      <span class="hidden sm:inline">Drag to spin 360°</span>
+                      <span class="sm:hidden">Swipe sideways to spin</span>
+                    </div>
+                  </div>
+
+                  <!-- Docked Luxury Controls Bar -->
+                  <div class="hero-3d-panel mt-2 p-2.5 sm:p-3.5 flex flex-col gap-2.5">
+                    <!-- Row 1: Model Switcher -->
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-[9.5px] tracking-label uppercase text-sand/70 mr-1 hidden sm:inline">Piece</span>
+                      <button type="button" data-3d-model="tee" aria-pressed="true" class="ctrl-3d-btn is-active px-3 py-1.5 text-[10px] tracking-label uppercase font-medium">Oversized Tee</button>
+                      <button type="button" data-3d-model="hoodie" aria-pressed="false" class="ctrl-3d-btn px-3 py-1.5 text-[10px] tracking-label uppercase font-medium">Archival Hoodie</button>
+                      <button type="button" data-3d-model="emblem" aria-pressed="false" class="ctrl-3d-btn px-3 py-1.5 text-[10px] tracking-label uppercase font-medium">Brand Emblem</button>
+                    </div>
+
+                    <!-- Row 2: Color Swatches & Lighting Mode -->
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-ivory/10">
+                      <div class="flex items-center gap-2.5">
+                        <span class="text-[9.5px] tracking-label uppercase text-sand/70">Color</span>
+                        <div class="flex items-center gap-2.5" role="group" aria-label="Fabric color">
+                          <button type="button" data-3d-color="black" aria-label="Black" title="Black" aria-pressed="true" class="ctrl-3d-swatch is-active" style="background:#181816;"></button>
+                          <button type="button" data-3d-color="off-white" aria-label="Off-White" title="Off-White" aria-pressed="false" class="ctrl-3d-swatch" style="background:#EDE7DC;"></button>
+                          <button type="button" data-3d-color="charcoal" aria-label="Charcoal" title="Charcoal" aria-pressed="false" class="ctrl-3d-swatch" style="background:#3E4145;"></button>
+                          <button type="button" data-3d-color="olive" aria-label="Olive" title="Olive" aria-pressed="false" class="ctrl-3d-swatch" style="background:#525A43;"></button>
+                        </div>
+                        <span id="hero-3d-color-name" class="text-[10px] text-ivory/65 hidden sm:inline">Black</span>
+                      </div>
+
+                      <div class="flex items-center gap-1.5" role="group" aria-label="Lighting style">
+                        <span class="text-[9.5px] tracking-label uppercase text-sand/70 mr-1 hidden sm:inline">Light</span>
+                        <button type="button" data-3d-light="studio" aria-pressed="true" class="ctrl-3d-btn is-active px-2.5 py-1 text-[9.5px] tracking-label uppercase font-medium">Studio</button>
+                        <button type="button" data-3d-light="dramatic" aria-pressed="false" class="ctrl-3d-btn px-2.5 py-1 text-[9.5px] tracking-label uppercase font-medium">Dramatic</button>
+                        <button type="button" data-3d-light="wireframe" aria-pressed="false" class="ctrl-3d-btn px-2.5 py-1 text-[9.5px] tracking-label uppercase font-medium">Wireframe</button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2390,6 +2560,7 @@
     }
 
     function renderApp() {
+      if (window.ShyamShowcase3D) window.ShyamShowcase3D.unmount();
       const root = document.getElementById('app-root');
       if (ui.route === 'home') root.innerHTML = renderHome();
       else if (ui.route === 'shop') root.innerHTML = renderShop();
@@ -2404,6 +2575,10 @@
       syncBadges();
       lucide.createIcons();
       requestAnimationFrame(initScrollReveals);
+      if (window.ShyamShowcase3D) {
+        if (ui.route === 'home') requestAnimationFrame(() => window.ShyamShowcase3D.mount());
+        requestAnimationFrame(() => window.ShyamShowcase3D.initProductCardTilt());
+      }
     }
 
     function applyLocalOrderCompletion(orderSummary) {
