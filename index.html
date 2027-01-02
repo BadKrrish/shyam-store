@@ -1182,8 +1182,8 @@
               </div>
 
               <!-- Split Editorial Intro + Floating Real Campaign Look -->
-              <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6 items-center pt-7 sm:pt-9 lg:pt-8">
-                <div class="lg:col-span-5 flex flex-col items-start">
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-6 items-center pt-5 sm:pt-8 lg:pt-8">
+                <div class="order-2 lg:order-1 lg:col-span-5 flex flex-col items-start">
                   <p class="font-display text-xl sm:text-2xl lg:text-[26px] font-bold uppercase leading-[1.08] tracking-tight text-obsidian mb-3">
                     Shyam is a streetwear<br />and identity label<br />built in India.
                   </p>
@@ -1214,11 +1214,11 @@
                 </div>
 
                 <!-- Right: Floating Real Hero Campaign Model Photo with 3D Hover Tilt -->
-                <div class="lg:col-span-7 flex justify-center lg:justify-end">
+                <div class="order-1 lg:order-2 lg:col-span-7 flex justify-center lg:justify-end">
                   <button type="button" onclick="document.getElementById('stage-3d')?.scrollIntoView({behavior:'smooth'})"
                     class="hero-3d-tilt group relative w-full max-w-[440px] lg:max-w-[490px] text-left cursor-pointer">
                     <div class="product-tilt-surface relative aspect-[4/5] sm:aspect-[5/5] lg:aspect-[4/4.2] overflow-hidden bg-obsidian hero-float-shadow hero-gentle-float">
-                      <img src="${getBanner('hero')}" alt="SHYAM Drop 04 Campaign" class="w-full h-full object-cover object-[50%_22%] transition-transform duration-700 group-hover:scale-105" />
+                      <img src="${db.banners.hero || '/hero-front.jpg'}" alt="SHYAM Drop 04 Campaign" class="w-full h-full object-cover object-[46%_26%] transition-transform duration-700 group-hover:scale-105" />
                       <div class="product-tilt-glare" aria-hidden="true"></div>
                       <div class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-obsidian/80 via-obsidian/20 to-transparent pointer-events-none"></div>
                       <div class="absolute bottom-4 left-4 right-4 flex items-end justify-between text-ivory">
