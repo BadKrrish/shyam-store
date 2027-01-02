@@ -322,18 +322,31 @@
       background: #FAF8F5;
       border-color: #FAF8F5;
     }
-    .ctrl-3d-swatch {
+    .ctrl-3d-thumb {
       position: relative;
-      width: 22px;
-      height: 22px;
-      border-radius: 9999px;
-      border: 1px solid rgba(250, 248, 245, 0.28);
-      transition: transform 0.25s var(--ease-luxury), box-shadow 0.25s ease;
+      width: 34px;
+      height: 44px;
+      flex-shrink: 0;
+      overflow: hidden;
+      border: 1px solid rgba(250, 248, 245, 0.2);
+      opacity: 0.56;
+      transition: opacity 0.25s ease, transform 0.25s var(--ease-luxury), border-color 0.25s ease;
     }
-    .ctrl-3d-swatch:hover { transform: scale(1.1); }
-    .ctrl-3d-swatch.is-active {
-      box-shadow: 0 0 0 2px #0F0F0E, 0 0 0 3.5px #FAF8F5;
-      transform: scale(1.06);
+    .ctrl-3d-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 50% 20%;
+    }
+    .ctrl-3d-thumb:hover {
+      opacity: 0.92;
+      transform: translateY(-2px);
+    }
+    .ctrl-3d-thumb.is-active {
+      opacity: 1;
+      border-color: #FAF8F5;
+      box-shadow: 0 0 0 1px #FAF8F5;
+      transform: translateY(-2px);
     }
     .product-tilt-surface {
       position: relative;
@@ -341,7 +354,8 @@
       will-change: transform;
       transition: box-shadow 0.35s var(--ease-luxury);
     }
-    .product-card.is-tilting .product-tilt-surface {
+    .product-card.is-tilting .product-tilt-surface,
+    .cat-tilt-card.is-tilting .product-tilt-surface {
       box-shadow: 0 18px 36px -18px rgba(15, 15, 14, 0.28);
     }
     .product-tilt-glare {
@@ -1060,91 +1074,101 @@
       ];
       return `
         <div class="fade-view">
-          <!-- Hero with Interactive 3D Showcase -->
+          <!-- Hero with Interactive 3D Real-Photo Lookbook -->
           <section class="relative lg:min-h-[calc(100svh-96px)] flex items-center overflow-hidden bg-obsidian">
-            <img src="${getBanner('hero')}" alt="SHYAM Fashion Campaign" class="hero-motion-img absolute inset-0 w-full h-full object-cover object-[50%_40%] opacity-25 lg:opacity-20 pointer-events-none" />
+            <img src="${getBanner('hero')}" alt="SHYAM Fashion Campaign" class="hero-motion-img absolute inset-0 w-full h-full object-cover object-[50%_40%] opacity-15 pointer-events-none" />
             <div class="absolute inset-0 hero-3d-scrim pointer-events-none"></div>
-            <div class="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-7 pb-9 sm:py-10 lg:py-6">
-              <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+            <div class="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-5 pb-6 sm:py-8 lg:py-5">
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-7 items-center">
                 <!-- Left: Editorial Copy & CTAs (Preserved) -->
-                <div class="lg:col-span-5 hero-stagger text-left">
-                  <p class="text-[11px] tracking-brand uppercase text-sand mb-2.5 sm:mb-3.5">Collection 04 · 2026–27</p>
-                  <h1 class="font-sans text-4xl sm:text-5xl xl:text-7xl font-semibold text-ivory leading-[1.02] tracking-tight mb-2.5 sm:mb-4">
+                <div class="lg:col-span-4 hero-stagger text-left">
+                  <p class="text-[10px] sm:text-[11px] tracking-brand uppercase text-sand mb-2 sm:mb-3">Collection 04 · 2026–27</p>
+                  <h1 class="font-sans text-3xl sm:text-5xl xl:text-6xl font-semibold text-ivory leading-[1.02] tracking-tight mb-2 sm:mb-3.5">
                     WEAR YOUR<br />IDENTITY.
                   </h1>
-                  <p class="text-sm sm:text-base text-ivory/80 font-light max-w-md mb-5 sm:mb-7">
-                    Redefine your style. Express who you are.
+                  <p class="text-xs sm:text-base text-ivory/80 font-light max-w-sm mb-4 sm:mb-6">
+                    Redefine your style. Explore our real lookbook in 3D.
                   </p>
-                  <div class="flex flex-wrap gap-3">
-                    <button type="button" data-nav="shop" data-cat="All" class="bg-ivory text-obsidian px-7 sm:px-8 py-3 sm:py-3.5 text-[11px] tracking-label uppercase font-semibold hover:bg-sand transition-colors">
+                  <div class="flex flex-wrap gap-2.5 sm:gap-3">
+                    <button type="button" data-nav="shop" data-cat="All" class="bg-ivory text-obsidian px-6 sm:px-7 py-2.5 sm:py-3 text-[10.5px] sm:text-[11px] tracking-label uppercase font-semibold hover:bg-sand transition-colors">
                       Shop Now
                     </button>
-                    <button type="button" data-nav="shop" data-cat="New Arrivals" class="border border-ivory/65 text-ivory px-6 sm:px-7 py-3 sm:py-3.5 text-[11px] tracking-label uppercase font-medium hover:bg-ivory/15 transition-colors">
+                    <button type="button" data-nav="shop" data-cat="New Arrivals" class="border border-ivory/65 text-ivory px-5 sm:px-6 py-2.5 sm:py-3 text-[10.5px] sm:text-[11px] tracking-label uppercase font-medium hover:bg-ivory/15 transition-colors">
                       New Arrivals
                     </button>
                   </div>
                 </div>
 
-                <!-- Right: Interactive Three.js 3D Showcase -->
-                <div id="hero-3d-showcase" class="lg:col-span-7 flex flex-col scroll-mt-20">
-                  <div class="relative w-full h-[320px] sm:h-[365px] lg:h-[395px] xl:h-[455px]">
-                    <!-- Top-left minimal spec label -->
-                    <div class="pointer-events-none absolute top-1.5 left-1.5 sm:top-2 sm:left-2 z-20 flex flex-col gap-0.5">
-                      <span id="hero-3d-spec" class="text-[10px] tracking-label uppercase text-sand/90 font-medium">280 GSM Heavyweight Boxy Jersey</span>
-                      <span id="hero-3d-detail" class="text-[10px] text-ivory/50 tracking-wide">Dropped Shoulder · Ribbed Crew Neck</span>
+                <!-- Right: Interactive Three.js 3D Real-Photo Gallery -->
+                <div id="hero-3d-showcase" class="lg:col-span-8 flex flex-col scroll-mt-20">
+                  <div class="relative w-full h-[275px] sm:h-[360px] lg:h-[390px] xl:h-[445px]">
+                    <!-- Top-left minimal label -->
+                    <div class="pointer-events-none absolute top-1 left-1 sm:top-2 sm:left-2 z-20 flex items-center gap-2">
+                      <span class="text-[9.5px] sm:text-[10px] tracking-label uppercase text-sand/90 font-medium">3D Lookbook</span>
+                      <span id="hero-3d-count" class="text-[9.5px] sm:text-[10px] text-ivory/55 tracking-widest">1 / ${db.products.length}</span>
                     </div>
 
-                    <!-- Top-right subtle reset angle button -->
-                    <button id="hero-3d-reset" type="button" aria-label="Reset 3D view" title="Reset view"
-                      class="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 z-20 w-8 h-8 rounded-full border border-ivory/20 bg-obsidian/55 text-ivory/75 hover:text-ivory hover:border-ivory/50 flex items-center justify-center transition-colors backdrop-blur-sm">
-                      <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <!-- Prev / Next arrow buttons -->
+                    <button id="hero-3d-prev" type="button" aria-label="Previous look"
+                      class="absolute left-1 sm:left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-ivory/20 bg-obsidian/60 text-ivory/85 hover:text-ivory hover:border-ivory/60 flex items-center justify-center transition-colors backdrop-blur-sm">
+                      <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+                    <button id="hero-3d-next" type="button" aria-label="Next look"
+                      class="absolute right-1 sm:right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-ivory/20 bg-obsidian/60 text-ivory/85 hover:text-ivory hover:border-ivory/60 flex items-center justify-center transition-colors backdrop-blur-sm">
+                      <i data-lucide="chevron-right" class="w-4 h-4"></i>
                     </button>
 
                     <!-- Interactive Canvas Stage (touch-action: pan-y keeps vertical phone scroll smooth) -->
-                    <div id="hero-3d-stage" class="relative w-full h-full" role="region" aria-label="Interactive 3D garment viewer. Drag left or right to rotate.">
+                    <div id="hero-3d-stage" class="relative w-full h-full" role="region" aria-label="Interactive 3D photo gallery of SHYAM models. Swipe sideways to explore or tap a photo to open the product.">
                       <div id="hero-3d-loader" class="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
                         <div class="luxury-spinner"></div>
-                        <span class="text-[10px] tracking-label uppercase text-sand/75">Loading 3D Studio</span>
+                        <span class="text-[10px] tracking-label uppercase text-sand/75">Loading 3D Lookbook</span>
                       </div>
-                      <img id="hero-3d-fallback" src="${getBanner('hero')}" alt="SHYAM Collection" class="hidden w-full h-full object-cover object-[50%_28%] opacity-85" />
+                      <img id="hero-3d-fallback" src="${db.products[0]?.img || getBanner('hero')}" alt="SHYAM Collection" class="hidden w-full h-full object-cover object-top opacity-90" />
                     </div>
 
-                    <!-- Subtle drag hint -->
-                    <div id="hero-3d-hint" class="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1 rounded-full bg-obsidian/65 border border-ivory/15 text-[9.5px] tracking-label uppercase text-ivory/75 backdrop-blur-sm whitespace-nowrap">
+                    <!-- Subtle swipe hint -->
+                    <div id="hero-3d-hint" class="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-obsidian/70 border border-ivory/15 text-[9px] sm:text-[9.5px] tracking-label uppercase text-ivory/75 backdrop-blur-sm whitespace-nowrap">
                       <i data-lucide="move-horizontal" class="w-3 h-3 text-sand"></i>
-                      <span class="hidden sm:inline">Drag to spin 360°</span>
-                      <span class="sm:hidden">Swipe sideways to spin</span>
+                      <span class="hidden sm:inline">Drag or click a photo</span>
+                      <span class="sm:hidden">Swipe sideways</span>
                     </div>
                   </div>
 
-                  <!-- Docked Luxury Controls Bar -->
-                  <div class="hero-3d-panel mt-2 p-2.5 sm:p-3.5 flex flex-col gap-2.5">
-                    <!-- Row 1: Model Switcher -->
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-[9.5px] tracking-label uppercase text-sand/70 mr-1 hidden sm:inline">Piece</span>
-                      <button type="button" data-3d-model="tee" aria-pressed="true" class="ctrl-3d-btn is-active px-3 py-1.5 text-[10px] tracking-label uppercase font-medium">Oversized Tee</button>
-                      <button type="button" data-3d-model="hoodie" aria-pressed="false" class="ctrl-3d-btn px-3 py-1.5 text-[10px] tracking-label uppercase font-medium">Archival Hoodie</button>
-                      <button type="button" data-3d-model="emblem" aria-pressed="false" class="ctrl-3d-btn px-3 py-1.5 text-[10px] tracking-label uppercase font-medium">Brand Emblem</button>
+                  <!-- Docked Active Piece + Photo Thumbnails + 3D View Controls -->
+                  <div class="hero-3d-panel mt-1.5 sm:mt-2 p-2.5 sm:p-3 flex flex-col gap-2 sm:gap-2.5">
+                    <!-- Row 1: Active Real Photo Details & Open Product Button -->
+                    <div class="flex items-center justify-between gap-2.5">
+                      <div class="min-w-0">
+                        <p id="hero-3d-title" class="text-xs sm:text-sm font-medium text-ivory truncate">${db.products[0]?.name || ''}</p>
+                        <p class="text-[10px] text-sand/80 flex items-center gap-1.5">
+                          <span id="hero-3d-meta">${db.products[0]?.category || ''}</span>
+                          <span class="text-ivory/30">·</span>
+                          <span id="hero-3d-price" class="font-semibold text-ivory">${inr(db.products[0]?.price || 0)}</span>
+                        </p>
+                      </div>
+                      <button id="hero-3d-open-product" type="button" data-open-product="${db.products[0]?.id || ''}"
+                        class="shrink-0 bg-ivory text-obsidian px-3.5 py-1.5 sm:px-4 sm:py-2 text-[9.5px] sm:text-[10px] tracking-label uppercase font-semibold hover:bg-sand transition-colors whitespace-nowrap">
+                        View Piece
+                      </button>
                     </div>
 
-                    <!-- Row 2: Color Swatches & Lighting Mode -->
-                    <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-ivory/10">
-                      <div class="flex items-center gap-2.5">
-                        <span class="text-[9.5px] tracking-label uppercase text-sand/70">Color</span>
-                        <div class="flex items-center gap-2.5" role="group" aria-label="Fabric color">
-                          <button type="button" data-3d-color="black" aria-label="Black" title="Black" aria-pressed="true" class="ctrl-3d-swatch is-active" style="background:#181816;"></button>
-                          <button type="button" data-3d-color="off-white" aria-label="Off-White" title="Off-White" aria-pressed="false" class="ctrl-3d-swatch" style="background:#EDE7DC;"></button>
-                          <button type="button" data-3d-color="charcoal" aria-label="Charcoal" title="Charcoal" aria-pressed="false" class="ctrl-3d-swatch" style="background:#3E4145;"></button>
-                          <button type="button" data-3d-color="olive" aria-label="Olive" title="Olive" aria-pressed="false" class="ctrl-3d-swatch" style="background:#525A43;"></button>
-                        </div>
-                        <span id="hero-3d-color-name" class="text-[10px] text-ivory/65 hidden sm:inline">Black</span>
-                      </div>
+                    <!-- Row 2: Real Photo Thumbnail Strip + Layout & Mood Switchers -->
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-ivory/10">
+                      <div id="hero-3d-thumbs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" role="group" aria-label="Choose model photo"></div>
 
-                      <div class="flex items-center gap-1.5" role="group" aria-label="Lighting style">
-                        <span class="text-[9.5px] tracking-label uppercase text-sand/70 mr-1 hidden sm:inline">Light</span>
-                        <button type="button" data-3d-light="studio" aria-pressed="true" class="ctrl-3d-btn is-active px-2.5 py-1 text-[9.5px] tracking-label uppercase font-medium">Studio</button>
-                        <button type="button" data-3d-light="dramatic" aria-pressed="false" class="ctrl-3d-btn px-2.5 py-1 text-[9.5px] tracking-label uppercase font-medium">Dramatic</button>
-                        <button type="button" data-3d-light="wireframe" aria-pressed="false" class="ctrl-3d-btn px-2.5 py-1 text-[9.5px] tracking-label uppercase font-medium">Wireframe</button>
+                      <div class="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
+                        <div class="flex items-center gap-1 shrink-0" role="group" aria-label="3D view style">
+                          <button type="button" data-3d-layout="arc" aria-pressed="true" class="ctrl-3d-btn is-active px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Arc</button>
+                          <button type="button" data-3d-layout="carousel" aria-pressed="false" class="ctrl-3d-btn px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Carousel</button>
+                          <button type="button" data-3d-layout="stack" aria-pressed="false" class="ctrl-3d-btn px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Stack</button>
+                        </div>
+                        <span class="hidden sm:block h-4 w-px bg-ivory/15 shrink-0"></span>
+                        <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Photo mood">
+                          <button type="button" data-3d-mood="gallery" aria-pressed="true" class="ctrl-3d-btn is-active px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Gallery</button>
+                          <button type="button" data-3d-mood="dramatic" aria-pressed="false" class="ctrl-3d-btn px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Dramatic</button>
+                          <button type="button" data-3d-mood="mono" aria-pressed="false" class="ctrl-3d-btn px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">B&amp;W</button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1164,9 +1188,10 @@
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
               ${cats.map(c => `
-                <button type="button" data-nav="shop" data-cat="${c.name}" class="group text-left">
-                  <div class="aspect-[3/4] overflow-hidden bg-bone mb-2.5">
+                <button type="button" data-nav="shop" data-cat="${c.name}" class="cat-tilt-card group text-left">
+                  <div class="product-tilt-surface aspect-[3/4] overflow-hidden bg-bone mb-2.5">
                     <img src="${c.img}" alt="${c.name}" class="w-full h-full object-cover object-top card-zoom" />
+                    <div class="product-tilt-glare" aria-hidden="true"></div>
                   </div>
                   <p class="text-xs font-medium text-obsidian group-hover:text-accent transition-colors">${c.name}</p>
                 </button>
@@ -2559,6 +2584,8 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    window.getShyamShowcasePhotos = () => (Array.isArray(db.products) ? db.products.filter(p => p && p.img) : []);
+
     function renderApp() {
       if (window.ShyamShowcase3D) window.ShyamShowcase3D.unmount();
       const root = document.getElementById('app-root');
@@ -2576,6 +2603,7 @@
       lucide.createIcons();
       requestAnimationFrame(initScrollReveals);
       if (window.ShyamShowcase3D) {
+        window.ShyamShowcase3D.setPhotoProvider(window.getShyamShowcasePhotos);
         if (ui.route === 'home') requestAnimationFrame(() => window.ShyamShowcase3D.mount());
         requestAnimationFrame(() => window.ShyamShowcase3D.initProductCardTilt());
       }

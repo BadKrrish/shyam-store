@@ -1,7 +1,9 @@
 /**
- * SHYAM — Interactive 3D Showcase (Three.js)
- * Procedural luxury streetwear models: Oversized Tee, Archival Hoodie, Brand Emblem.
- * Designed for 60fps desktop & touch-friendly mobile scrolling (horizontal drag spins, vertical scrolls).
+ * SHYAM — Interactive 3D Real-Photo Lookbook Showcase (Three.js)
+ * Displays the store's actual model & product photographs inside an interactive 3D spatial gallery.
+ * Supports Arc, 360° Carousel, and Depth Stack layouts + Gallery, Dramatic, and Monochrome moods.
+ * Syncs automatically with live db.products (including Admin-uploaded photos).
+ * Touch-friendly mobile scrolling: horizontal swipe spins photos, vertical swipe scrolls the page.
  */
 (function () {
   'use strict';
@@ -11,94 +13,18 @@
     'https://unpkg.com/three@0.170.0/build/three.module.js'
   ];
 
-  const PALETTES = {
-    black: {
-      label: 'Black',
-      swatch: '#181816',
-      fabric: '#191918',
-      rib: '#121211',
-      inner: '#0c0c0b',
-      print: '#EDE7DC',
-      printSub: '#B8A98E',
-      stitch: '#2e2c28',
-      sheen: '#5c564d',
-      metal: '#22211f',
-      metalAccent: '#C9B38C',
-      metalDark: '#10100f'
-    },
-    'off-white': {
-      label: 'Off-White',
-      swatch: '#EDE7DC',
-      fabric: '#EAE3D6',
-      rib: '#DDD5C6',
-      inner: '#cfc6b6',
-      print: '#171614',
-      printSub: '#5A5348',
-      stitch: '#cfc6b7',
-      sheen: '#FFFFFF',
-      metal: '#E6DFD3',
-      metalAccent: '#8F7753',
-      metalDark: '#bdb4a4'
-    },
-    charcoal: {
-      label: 'Charcoal',
-      swatch: '#3E4145',
-      fabric: '#3D4044',
-      rib: '#2F3236',
-      inner: '#232528',
-      print: '#F2EEE6',
-      printSub: '#C9BEAA',
-      stitch: '#54585e',
-      sheen: '#7d838b',
-      metal: '#3A3E43',
-      metalAccent: '#D2C09E',
-      metalDark: '#232629'
-    },
-    olive: {
-      label: 'Olive',
-      swatch: '#525A43',
-      fabric: '#4E5640',
-      rib: '#3E4532',
-      inner: '#2f3525',
-      print: '#F0E9DC',
-      printSub: '#D0C3A8',
-      stitch: '#667054',
-      sheen: '#8c9973',
-      metal: '#4B533E',
-      metalAccent: '#D4BE92',
-      metalDark: '#2d3324'
-    }
-  };
-
-  const MODEL_META = {
-    tee: {
-      label: 'Oversized Tee',
-      spec: '280 GSM Heavyweight Boxy Jersey',
-      detail: 'Dropped Shoulder · Ribbed Crew Neck'
-    },
-    hoodie: {
-      label: 'Archival Hoodie',
-      spec: '460 GSM Brushed French Terry',
-      detail: 'Double-Layer Hood · Sculpted Fit'
-    },
-    emblem: {
-      label: 'Brand Emblem',
-      spec: 'Edition 04 Atelier Monogram',
-      detail: 'Beveled Brushed Core · Orbital Rings'
-    }
-  };
-
-  // Persistent UI state across SPA re-renders
+  // Persistent state across SPA re-renders
   const state = {
-    model: 'tee',
-    color: 'black',
-    lighting: 'studio',
+    layout: 'arc',       // 'arc' | 'carousel' | 'stack'
+    mood: 'gallery',     // 'gallery' | 'dramatic' | 'mono'
+    activeIndex: 0,
     hasInteracted: false
   };
 
   let threePromise = null;
   let THREE = null;
   let activeInstance = null;
+  let photoProvider = null;
 
   function loadThree() {
     if (THREE) return Promise.resolve(THREE);
@@ -120,212 +46,199 @@
     return threePromise;
   }
 
-  // ---------- Procedural Canvas Textures ----------
-  function makeFabricTextures(isRib = false, isFleece = false) {
-    const size = 256;
-    const bumpCanvas = document.createElement('canvas');
-    bumpCanvas.width = size;
-    bumpCanvas.height = size;
-    const bctx = bumpCanvas.getContext('2d');
-
-    bctx.fillStyle = '#808080';
-    bctx.fillRect(0, 0, size, size);
-
-    if (isRib) {
-      for (let x = 0; x < size; x += 2) {
-        const wave = Math.sin((x / size) * Math.PI * 64) * 0.5 + 0.5;
-        const v = Math.round(92 + wave * 76);
-        bctx.fillStyle = `rgb(${v},${v},${v})`;
-        bctx.fillRect(x, 0, 2, size);
-      }
-    } else if (isFleece) {
-      // Plush diagonal French-terry micro weave
-      for (let y = 0; y < size; y += 2) {
-        for (let x = 0; x < size; x += 2) {
-          const n = Math.sin(x * 0.6 + y * 0.4) * 14 + Math.cos(x * 0.3 - y * 0.8) * 12;
-          const g = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-          const v = Math.max(40, Math.min(220, Math.round(128 + n + (g - 0.5) * 32)));
-          bctx.fillStyle = `rgb(${v},${v},${v})`;
-          bctx.fillRect(x, y, 2, 2);
-        }
-      }
-    } else {
-      // Crisp heavy jersey cotton weave
-      for (let y = 0; y < size; y += 2) {
-        for (let x = 0; x < size; x += 2) {
-          const checker = ((x + y) % 4 === 0) ? 10 : -8;
-          const weave = Math.sin(x * 1.15) * 8 + Math.cos(y * 1.35) * 6;
-          const g = ((Math.sin(x * 41.3 + y * 17.7) * 9137.1) % 1 + 1) % 1;
-          const v = Math.max(60, Math.min(200, Math.round(128 + checker + weave + (g - 0.5) * 20)));
-          bctx.fillStyle = `rgb(${v},${v},${v})`;
-          bctx.fillRect(x, y, 2, 2);
-        }
-      }
+  function formatINR(num) {
+    const n = Number(num || 0);
+    try {
+      return '₹' + n.toLocaleString('en-IN');
+    } catch (_) {
+      return '₹' + n;
     }
-
-    const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-    bumpMap.wrapS = THREE.RepeatWrapping;
-    bumpMap.wrapT = THREE.RepeatWrapping;
-    bumpMap.repeat.set(isRib ? 6 : 5, isRib ? 2 : 6);
-    bumpMap.anisotropy = 4;
-    return bumpMap;
   }
 
-  function makeBrushedMetalBump() {
-    const size = 256;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#808080';
-    ctx.fillRect(0, 0, size, size);
-    for (let y = 0; y < size; y++) {
-      const s = ((Math.sin(y * 19.73) * 4375.3) % 1 + 1) % 1;
-      const v = Math.round(108 + s * 40);
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(0, y, size, 1);
+  function wrapIndex(i, len) {
+    if (len <= 0) return 0;
+    return ((i % len) + len) % len;
+  }
+
+  function shortestDelta(from, to, len) {
+    let d = (to - from) % len;
+    if (d > len / 2) d -= len;
+    if (d < -len / 2) d += len;
+    return d;
+  }
+
+  function getPhotos() {
+    if (typeof photoProvider === 'function') {
+      const list = photoProvider();
+      if (Array.isArray(list) && list.length > 0) return list;
     }
+    if (typeof window.getShyamShowcasePhotos === 'function') {
+      const list = window.getShyamShowcasePhotos();
+      if (Array.isArray(list) && list.length > 0) return list;
+    }
+    return [];
+  }
+
+  function loadImageElement(src) {
+    return new Promise((resolve) => {
+      if (!src) { resolve(null); return; }
+      const img = new Image();
+      if (!src.startsWith('data:') && !src.startsWith('blob:')) {
+        img.crossOrigin = 'anonymous';
+      }
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  function drawPlaceholderCard(ctx, w, h, item) {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#1f1e1b');
+    grad.addColorStop(1, '#10100f');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(201,179,140,0.45)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(24, 24, w - 48, h - 48);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FAF8F5';
+    ctx.font = '600 58px "Cormorant Garamond", Georgia, serif';
+    ctx.fillText('SHYAM', w / 2, h * 0.44);
+    ctx.fillStyle = '#C9B38C';
+    ctx.font = '500 22px Inter, system-ui, sans-serif';
+    ctx.fillText((item.category || 'COLLECTION 04').toUpperCase(), w / 2, h * 0.54);
+  }
+
+  function makePhotoTexture(img, item, mono = false) {
+    const w = 720;
+    const h = 960; // Exact 3:4 luxury fashion portrait ratio
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+
+    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      // High-fashion "cover" crop biased slightly upward (20%) so faces & collars stay crisp
+      const imgAspect = img.naturalWidth / img.naturalHeight;
+      const targetAspect = w / h;
+      let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+      if (imgAspect > targetAspect) {
+        sw = img.naturalHeight * targetAspect;
+        sx = (img.naturalWidth - sw) * 0.5;
+      } else {
+        sh = img.naturalWidth / targetAspect;
+        sy = (img.naturalHeight - sh) * 0.18;
+      }
+      ctx.save();
+      if (mono) {
+        ctx.filter = 'grayscale(100%) contrast(1.08) brightness(0.96)';
+      } else {
+        ctx.filter = 'contrast(1.03) saturate(1.02)';
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+      ctx.restore();
+
+      // Ultra-subtle inner edge vignette to seat the photo seamlessly inside the obsidian frame
+      const vig = ctx.createRadialGradient(w / 2, h * 0.46, w * 0.34, w / 2, h / 2, h * 0.68);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(8,8,7,0.22)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle hairline champagne inner border
+      ctx.strokeStyle = 'rgba(230,223,213,0.18)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, w - 2, h - 2);
+    } else {
+      drawPlaceholderCard(ctx, w, h, item);
+    }
+
     const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
     return tex;
   }
 
-  function makeBrandPrintTexture(opts) {
-    const {
-      width = 512,
-      height = 512,
-      fg = '#EDE7DC',
-      sub = '#B8A98E',
-      title = 'SHYAM',
-      subtitle = 'WEAR YOUR IDENTITY',
-      meta = 'EDITION 04',
-      style = 'front-tee'
-    } = opts;
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const words = String(text || '').split(/\s+/);
+    const lines = [];
+    let current = '';
+    for (const word of words) {
+      const test = current ? current + ' ' + word : word;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = test;
+      }
+    }
+    if (current) lines.push(current);
+    return lines.slice(0, 3);
+  }
 
+  function makeBackPlacardTexture(item) {
+    const w = 512;
+    const h = 682;
     const c = document.createElement('canvas');
-    c.width = width;
-    c.height = height;
+    c.width = w;
+    c.height = h;
     const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, width, height);
+
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#171614');
+    grad.addColorStop(1, '#0d0d0c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(201,179,140,0.42)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(24, 24, w - 48, h - 48);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    if (style === 'front-tee') {
-      ctx.fillStyle = fg;
-      ctx.font = '600 62px "Cormorant Garamond", Georgia, serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '14px';
-      ctx.fillText(title, width / 2, height * 0.36);
+    ctx.fillStyle = 'rgba(201,179,140,0.85)';
+    ctx.font = '500 15px Inter, system-ui, sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '5px';
+    ctx.fillText('COLLECTION 04', w / 2, 130);
 
-      ctx.strokeStyle = sub;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(width * 0.32, height * 0.48);
-      ctx.lineTo(width * 0.68, height * 0.48);
-      ctx.stroke();
+    ctx.fillStyle = '#FAF8F5';
+    ctx.font = '600 64px "Cormorant Garamond", Georgia, serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '14px';
+    ctx.fillText('SHYAM', w / 2, 235);
 
-      ctx.fillStyle = sub;
-      ctx.font = '500 18px Inter, system-ui, sans-serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
-      ctx.fillText(subtitle, width / 2, height * 0.56);
+    ctx.strokeStyle = 'rgba(201,179,140,0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - 70, 290);
+    ctx.lineTo(w / 2 + 70, 290);
+    ctx.stroke();
 
-      ctx.fillStyle = fg;
-      ctx.globalAlpha = 0.65;
-      ctx.font = '500 14px Inter, system-ui, sans-serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '5px';
-      ctx.fillText(meta, width / 2, height * 0.64);
-      ctx.globalAlpha = 1;
-    } else if (style === 'back-editorial') {
-      // Minimal geometric square emblem + wordmark
-      ctx.strokeStyle = fg;
-      ctx.globalAlpha = 0.85;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(width / 2 - 46, height * 0.19, 92, 92);
+    ctx.fillStyle = '#EDE7DC';
+    ctx.font = '500 28px "Cormorant Garamond", Georgia, serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
+    const lines = wrapCanvasText(ctx, item.name || 'Archive Piece', w - 96);
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, w / 2, 360 + idx * 36);
+    });
 
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = fg;
-      ctx.font = '500 62px "Cormorant Garamond", Georgia, serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-      ctx.fillText('S', width / 2, height * 0.19 + 49);
+    ctx.fillStyle = '#C9B38C';
+    ctx.font = '500 16px Inter, system-ui, sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
+    ctx.fillText((item.category || '').toUpperCase(), w / 2, 488);
 
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = fg;
-      ctx.font = '600 54px "Cormorant Garamond", Georgia, serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '15px';
-      ctx.fillText(title, width / 2, height * 0.50);
+    ctx.fillStyle = '#FAF8F5';
+    ctx.font = '600 28px Inter, system-ui, sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
+    ctx.fillText(formatINR(item.price), w / 2, 540);
 
-      ctx.fillStyle = sub;
-      ctx.font = '500 19px Inter, system-ui, sans-serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
-      ctx.fillText(subtitle, width / 2, height * 0.60);
-
-      ctx.strokeStyle = sub;
-      ctx.globalAlpha = 0.65;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(width * 0.28, height * 0.68);
-      ctx.lineTo(width * 0.72, height * 0.68);
-      ctx.stroke();
-
-      ctx.fillStyle = fg;
-      ctx.globalAlpha = 0.72;
-      ctx.font = '500 15px Inter, system-ui, sans-serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '5px';
-      ctx.fillText(meta, width / 2, height * 0.75);
-      ctx.globalAlpha = 1;
-    } else if (style === 'front-hoodie') {
-      ctx.fillStyle = fg;
-      ctx.font = '600 52px "Cormorant Garamond", Georgia, serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '16px';
-      ctx.fillText(title, width / 2, height * 0.44);
-
-      ctx.fillStyle = sub;
-      ctx.font = '500 16px Inter, system-ui, sans-serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
-      ctx.fillText('ARCHIVE · 04', width / 2, height * 0.57);
-    } else if (style === 'neck-tag') {
-      ctx.fillStyle = '#151514';
-      ctx.fillRect(0, 0, width, height);
-      ctx.strokeStyle = '#C9B38C';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(18, 18, width - 36, height - 36);
-      ctx.fillStyle = '#FAF8F5';
-      ctx.font = '600 72px "Cormorant Garamond", Georgia, serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '18px';
-      ctx.fillText('SHYAM', width / 2, height * 0.46);
-      ctx.fillStyle = '#C9B38C';
-      ctx.font = '500 22px Inter, system-ui, sans-serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '8px';
-      ctx.fillText('SIZE M · INDIA', width / 2, height * 0.72);
-    } else if (style === 'emblem-ring') {
-      const cx = width / 2;
-      const cy = height / 2;
-      const r = width * 0.405;
-      const text = 'SHYAM  ·  WEAR YOUR IDENTITY  ·  COLLECTION 04  ·  ';
-      ctx.fillStyle = fg;
-      ctx.font = '600 19px Inter, system-ui, sans-serif';
-      ctx.save();
-      ctx.translate(cx, cy);
-      const step = (Math.PI * 2) / text.length;
-      for (let i = 0; i < text.length; i++) {
-        ctx.save();
-        ctx.rotate(i * step - Math.PI / 2);
-        ctx.fillText(text[i], 0, -r);
-        ctx.restore();
-      }
-      ctx.restore();
-    } else if (style === 'emblem-back') {
-      const cx = width / 2;
-      const cy = height / 2;
-      ctx.fillStyle = fg;
-      ctx.font = '500 156px "Cormorant Garamond", Georgia, serif';
-      ctx.fillText('04', cx, cy - 18);
-      ctx.fillStyle = sub;
-      ctx.font = '500 22px Inter, system-ui, sans-serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '8px';
-      ctx.fillText('IDENTITY', cx, cy + 78);
-    }
+    ctx.fillStyle = 'rgba(230,223,213,0.48)';
+    ctx.font = '500 12px Inter, system-ui, sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
+    ctx.fillText('TAP TO OPEN PRODUCT', w / 2, 608);
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -333,1068 +246,23 @@
     return tex;
   }
 
-  function makeShadowDiscTexture() {
-    const size = 256;
+  function makeFloorGlowTexture() {
+    const size = 512;
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
     const ctx = c.getContext('2d');
-    const grad = ctx.createRadialGradient(size / 2, size / 2, 10, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
-    grad.addColorStop(0.5, 'rgba(0, 0, 0, 0.28)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 20, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(230,223,213,0.14)');
+    grad.addColorStop(0.42, 'rgba(201,179,140,0.06)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
     return new THREE.CanvasTexture(c);
   }
 
-  // ---------- Smooth Sculpted Superellipse Torso Helper ----------
-  function superellipsePoint(theta, rx, rz, exp = 2.45) {
-    const ct = Math.cos(theta);
-    const st = Math.sin(theta);
-    const p = 2 / Math.max(2, exp);
-    // Epsilon regularization removes the vertical derivative pinch at center front/back
-    const eps = 0.045;
-    const x = ct * Math.pow(ct * ct + eps, (p - 1) * 0.5) * rx * 1.015;
-    const z = st * Math.pow(st * st + eps, (p - 1) * 0.5) * rz * 1.015;
-    return { x, z };
-  }
-
-  function buildLoftedShell(options) {
-    const {
-      radialSegs = 72,
-      heightSegs = 44,
-      profileFn
-    } = options;
-
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-
-    for (let j = 0; j <= heightSegs; j++) {
-      const v = j / heightSegs;
-      for (let i = 0; i <= radialSegs; i++) {
-        const u = i / radialSegs;
-        const theta = u * Math.PI * 2;
-        const p = profileFn(theta, v);
-        positions.push(p.x, p.y, p.z);
-        uvs.push(u, v);
-      }
-    }
-
-    const stride = radialSegs + 1;
-    for (let j = 0; j < heightSegs; j++) {
-      for (let i = 0; i < radialSegs; i++) {
-        const a = j * stride + i;
-        const b = a + 1;
-        const c = (j + 1) * stride + i;
-        const d = c + 1;
-        indices.push(a, c, b);
-        indices.push(b, c, d);
-      }
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  function buildCurvedDecal(options) {
-    const {
-      uMin, uMax, vMin, vMax,
-      uSegs = 22, vSegs = 16,
-      offset = 0.008,
-      profileFn
-    } = options;
-
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-
-    for (let j = 0; j <= vSegs; j++) {
-      const tv = j / vSegs;
-      const v = vMin + (vMax - vMin) * tv;
-      for (let i = 0; i <= uSegs; i++) {
-        const tu = i / uSegs;
-        const theta = uMin + (uMax - uMin) * tu;
-        const p = profileFn(theta, v);
-        // Push gently outward along XZ radial direction
-        const len = Math.hypot(p.x, p.z) || 1;
-        positions.push(p.x + (p.x / len) * offset, p.y, p.z + (p.z / len) * offset);
-        uvs.push(tu, tv);
-      }
-    }
-
-    const stride = uSegs + 1;
-    for (let j = 0; j < vSegs; j++) {
-      for (let i = 0; i < uSegs; i++) {
-        const a = j * stride + i;
-        const b = a + 1;
-        const c = (j + 1) * stride + i;
-        const d = c + 1;
-        indices.push(a, c, b);
-        indices.push(b, c, d);
-      }
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  function buildTubeSleeve(curve, radialSegs, lengthSegs, radiusFn, drapeAmp = 0.014) {
-    const frames = curve.computeFrenetFrames(lengthSegs, false);
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-
-    for (let j = 0; j <= lengthSegs; j++) {
-      const t = j / lengthSegs;
-      const center = curve.getPointAt(t);
-      const N = frames.normals[j];
-      const B = frames.binormals[j];
-      const { rx, rz } = radiusFn(t);
-
-      for (let i = 0; i <= radialSegs; i++) {
-        const u = i / radialSegs;
-        const ang = u * Math.PI * 2;
-        const drape = drapeAmp * (Math.sin(ang * 4 + t * 5.2) * 0.65 + Math.cos(ang * 7 - t * 3.8) * 0.35) * Math.sin(t * Math.PI * 0.85 + 0.15);
-        const lx = Math.cos(ang) * (rx + drape);
-        const lz = Math.sin(ang) * (rz + drape * 0.9);
-        const vx = center.x + N.x * lx + B.x * lz;
-        const vy = center.y + N.y * lx + B.y * lz;
-        const vz = center.z + N.z * lx + B.z * lz;
-        positions.push(vx, vy, vz);
-        uvs.push(u, t);
-      }
-    }
-
-    const stride = radialSegs + 1;
-    for (let j = 0; j < lengthSegs; j++) {
-      for (let i = 0; i < radialSegs; i++) {
-        const a = j * stride + i;
-        const b = a + 1;
-        const c = (j + 1) * stride + i;
-        const d = c + 1;
-        indices.push(a, c, b);
-        indices.push(b, c, d);
-      }
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  // ---------- Garment Profile Functions ----------
-  function teeProfile(theta, v) {
-    const height = 2.02;
-    const baseY = -1.04;
-    let y = baseY + v * height;
-
-    // Boxy oversized silhouette width curve
-    let rx = 0.72 + Math.sin(v * Math.PI * 0.72) * 0.10;
-    let rz = 0.285 + Math.sin(v * Math.PI * 0.75) * 0.055;
-    let exp = 2.55;
-
-    // Gentle shoulder slope toward neck opening near top
-    if (v > 0.78) {
-      const sv = (v - 0.78) / 0.22;
-      const ease = sv * sv * (3 - 2 * sv);
-      rx = rx * (1 - ease * 0.61);
-      rz = rz * (1 - ease * 0.37);
-      y += Math.sin(ease * Math.PI) * 0.045;
-      exp = 2.55 - ease * 0.45;
-    }
-
-    // Subtle neck scoop lower in front (+Z), higher in back (-Z)
-    if (v > 0.85) {
-      const nv = (v - 0.85) / 0.15;
-      const frontFactor = Math.max(0, Math.sin(theta));
-      y -= frontFactor * nv * 0.115;
-      y -= Math.max(0, -Math.sin(theta)) * nv * 0.025;
-    }
-
-    // Natural bottom hem slight curve
-    if (v < 0.08) {
-      const bv = 1 - v / 0.08;
-      y -= Math.sin(theta) * bv * 0.012;
-    }
-
-    const pt = superellipsePoint(theta, rx, rz, exp);
-    let x = pt.x;
-    let z = pt.z;
-
-    // Subtle chest anatomical fullness in front (+Z)
-    const chestBulge = Math.max(0, Math.sin(theta)) * Math.exp(-Math.pow((v - 0.68) / 0.24, 2)) * 0.045;
-    z += chestBulge;
-
-    // Organic heavyweight cotton drape folds
-    const foldEnv = (1 - Math.pow(v, 1.4)) * 0.85 + 0.15;
-    const folds = (
-      Math.sin(theta * 5 + v * 2.1) * 0.013 +
-      Math.cos(theta * 8 - v * 2.8) * 0.008 +
-      Math.sin(theta * 3 - v * 1.4) * 0.010
-    ) * foldEnv;
-
-    const len = Math.hypot(x, z) || 1;
-    x += (x / len) * folds;
-    z += (z / len) * folds;
-
-    return { x, y, z };
-  }
-
-  function hoodieProfile(theta, v) {
-    const height = 1.94;
-    const baseY = -0.92;
-    let y = baseY + v * height;
-
-    // Plush boxy archival fleece volume that blossoms slightly above the ribbed waistband
-    let rx = 0.74 + Math.sin(Math.pow(v, 0.78) * Math.PI * 0.88) * 0.125;
-    let rz = 0.315 + Math.sin(Math.pow(v, 0.82) * Math.PI * 0.9) * 0.085;
-    let exp = 2.65;
-
-    // Slight cinch right into waistband seam
-    if (v < 0.12) {
-      const bv = 1 - v / 0.12;
-      const cinch = bv * bv * 0.075;
-      rx *= (1 - cinch);
-      rz *= (1 - cinch);
-    }
-
-    // Soft padded dropped shoulder slope
-    if (v > 0.77) {
-      const sv = (v - 0.77) / 0.23;
-      const ease = sv * sv * (3 - 2 * sv);
-      rx = rx * (1 - ease * 0.59);
-      rz = rz * (1 - ease * 0.36);
-      y += Math.sin(ease * Math.PI) * 0.055;
-      exp = 2.65 - ease * 0.5;
-    }
-
-    // Chest fullness & slight back slouch
-    const pt = superellipsePoint(theta, rx, rz, exp);
-    let x = pt.x;
-    let z = pt.z;
-    const chestBulge = Math.max(0, Math.sin(theta)) * Math.exp(-Math.pow((v - 0.62) / 0.28, 2)) * 0.058;
-    const backBulge = Math.max(0, -Math.sin(theta)) * Math.exp(-Math.pow((v - 0.56) / 0.30, 2)) * 0.032;
-    z += chestBulge - backBulge;
-
-    // Deeper plush French-terry folds gathered above waist
-    const lowerGather = Math.exp(-Math.pow((v - 0.16) / 0.20, 2)) * 0.018;
-    const generalFold = (1 - v * 0.55) * 0.012;
-    const folds = (
-      Math.sin(theta * 6 + v * 3.1) * (generalFold + lowerGather * 0.8) +
-      Math.cos(theta * 10 - v * 4.2) * (generalFold * 0.55 + lowerGather * 0.45)
-    );
-
-    const len = Math.hypot(x, z) || 1;
-    x += (x / len) * folds;
-    z += (z / len) * folds;
-
-    return { x, y, z };
-  }
-
-  // ---------- Model Builders ----------
-  function createMaterialSet(palette, lighting, textures) {
-    const isWire = lighting === 'wireframe';
-
-    const fabricMat = isWire
-      ? new THREE.MeshBasicMaterial({
-          color: new THREE.Color('#C9B38C'),
-          wireframe: true,
-          transparent: true,
-          opacity: 0.58
-        })
-      : new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color(palette.fabric),
-          roughness: 0.89,
-          metalness: 0.02,
-          bumpMap: textures.jerseyBump,
-          bumpScale: 0.012,
-          sheen: 0.42,
-          sheenRoughness: 0.72,
-          sheenColor: new THREE.Color(palette.sheen),
-          side: THREE.DoubleSide
-        });
-
-    const fleeceMat = isWire
-      ? new THREE.MeshBasicMaterial({
-          color: new THREE.Color('#C9B38C'),
-          wireframe: true,
-          transparent: true,
-          opacity: 0.56
-        })
-      : new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color(palette.fabric),
-          roughness: 0.94,
-          metalness: 0.01,
-          bumpMap: textures.fleeceBump,
-          bumpScale: 0.018,
-          sheen: 0.58,
-          sheenRoughness: 0.68,
-          sheenColor: new THREE.Color(palette.sheen),
-          side: THREE.DoubleSide
-        });
-
-    const ribMat = isWire
-      ? new THREE.MeshBasicMaterial({
-          color: new THREE.Color('#EAE3D6'),
-          wireframe: true,
-          transparent: true,
-          opacity: 0.72
-        })
-      : new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color(palette.rib),
-          roughness: 0.92,
-          metalness: 0.02,
-          bumpMap: textures.ribBump,
-          bumpScale: 0.026,
-          sheen: 0.35,
-          sheenRoughness: 0.78,
-          sheenColor: new THREE.Color(palette.sheen),
-          side: THREE.DoubleSide
-        });
-
-    const innerMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(isWire ? '#141413' : palette.inner),
-      roughness: 0.95,
-      metalness: 0.0,
-      transparent: isWire,
-      opacity: isWire ? 0.45 : 1,
-      side: THREE.DoubleSide
-    });
-
-    const seamMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(isWire ? '#E6DFD5' : palette.stitch),
-      roughness: 0.85,
-      metalness: 0.05,
-      transparent: isWire,
-      opacity: isWire ? 0.8 : 0.85
-    });
-
-    const metalMat = isWire
-      ? new THREE.MeshBasicMaterial({
-          color: new THREE.Color('#C9B38C'),
-          wireframe: true,
-          transparent: true,
-          opacity: 0.75
-        })
-      : new THREE.MeshStandardMaterial({
-          color: new THREE.Color(palette.metal),
-          roughness: 0.32,
-          metalness: 0.82,
-          bumpMap: textures.metalBump,
-          bumpScale: 0.008
-        });
-
-    const accentMetalMat = isWire
-      ? new THREE.MeshBasicMaterial({
-          color: new THREE.Color('#FAF8F5'),
-          wireframe: true,
-          transparent: true,
-          opacity: 0.85
-        })
-      : new THREE.MeshStandardMaterial({
-          color: new THREE.Color(palette.metalAccent),
-          roughness: 0.24,
-          metalness: 0.90,
-          bumpMap: textures.metalBump,
-          bumpScale: 0.006
-        });
-
-    return { fabricMat, fleeceMat, ribMat, innerMat, seamMat, metalMat, accentMetalMat };
-  }
-
-  function buildOversizedTee(palette, lighting, textures) {
-    const group = new THREE.Group();
-    const mats = createMaterialSet(palette, lighting, textures);
-    const isWire = lighting === 'wireframe';
-
-    // Torso
-    const torsoGeo = buildLoftedShell({ radialSegs: 76, heightSegs: 44, profileFn: teeProfile });
-    const torso = new THREE.Mesh(torsoGeo, mats.fabricMat);
-    torso.castShadow = true;
-    torso.receiveShadow = true;
-    group.add(torso);
-
-    // Subtle dark ghost core in wireframe mode so silhouette stays ultra clean
-    if (isWire) {
-      const coreMat = new THREE.MeshBasicMaterial({ color: '#0F0F0E', transparent: true, opacity: 0.72 });
-      const core = new THREE.Mesh(torsoGeo, coreMat);
-      core.scale.set(0.985, 0.985, 0.985);
-      group.add(core);
-    }
-
-    // Bottom hem thickness ring
-    const hemCurvePts = [];
-    for (let i = 0; i < 64; i++) {
-      const theta = (i / 64) * Math.PI * 2;
-      const p = teeProfile(theta, 0.0);
-      hemCurvePts.push(new THREE.Vector3(p.x, p.y, p.z));
-    }
-    const hemCurve = new THREE.CatmullRomCurve3(hemCurvePts, true);
-    const hemBand = new THREE.Mesh(new THREE.TubeGeometry(hemCurve, 72, 0.014, 10, true), mats.ribMat);
-    group.add(hemBand);
-
-    // Double-needle stitched hem line accent
-    const stitchPts = [];
-    for (let i = 0; i < 64; i++) {
-      const theta = (i / 64) * Math.PI * 2;
-      const p = teeProfile(theta, 0.045);
-      stitchPts.push(new THREE.Vector3(p.x * 1.005, p.y, p.z * 1.005));
-    }
-    const stitchLine = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(stitchPts, true), 64, 0.004, 6, true),
-      mats.seamMat
-    );
-    group.add(stitchLine);
-
-    // Mock-neck ribbed crew collar hugging neck opening
-    const collarPts = [];
-    for (let i = 0; i < 56; i++) {
-      const theta = (i / 56) * Math.PI * 2;
-      const p = teeProfile(theta, 0.995);
-      collarPts.push(new THREE.Vector3(p.x * 0.99, p.y + 0.018, p.z * 0.99));
-    }
-    const collarCurve = new THREE.CatmullRomCurve3(collarPts, true);
-    const collar = new THREE.Mesh(new THREE.TubeGeometry(collarCurve, 64, 0.048, 16, true), mats.ribMat);
-    group.add(collar);
-
-    // Dark recessed inside neck depth cap so top-down angles feel solid
-    const neckCapPts = [];
-    for (let i = 0; i < 36; i++) {
-      const theta = (i / 36) * Math.PI * 2;
-      const p = teeProfile(theta, 0.96);
-      neckCapPts.push(new THREE.Vector3(p.x * 0.94, p.y - 0.16, p.z * 0.92));
-    }
-    const neckInsideShape = new THREE.Shape();
-    neckCapPts.forEach((p, idx) => {
-      if (idx === 0) neckInsideShape.moveTo(p.x, p.z);
-      else neckInsideShape.lineTo(p.x, p.z);
-    });
-    neckInsideShape.closePath();
-    const neckDepth = new THREE.Mesh(new THREE.ShapeGeometry(neckInsideShape), mats.innerMat);
-    neckDepth.rotation.x = Math.PI / 2;
-    neckDepth.position.y = 0.72;
-    group.add(neckDepth);
-
-    // Subtle woven inner back-neck SHYAM label
-    if (!isWire) {
-      const labelTex = makeBrandPrintTexture({ width: 256, height: 128, style: 'neck-tag' });
-      const labelMat = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.78, side: THREE.DoubleSide });
-      const label = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.085), labelMat);
-      label.position.set(0, 0.87, -0.175);
-      label.rotation.x = -0.15;
-      group.add(label);
-    }
-
-    // Dropped-shoulder boxy sleeves (Left & Right) with seamless shoulder bridges
-    [-1, 1].forEach(side => {
-      // Sculpted shoulder bridge gusset closing any armhole slit from all angles
-      const gusset = new THREE.Mesh(new THREE.SphereGeometry(0.285, 28, 22), mats.fabricMat);
-      gusset.position.set(side * 0.54, 0.58, 0.0);
-      gusset.scale.set(1.18, 0.96, 1.02);
-      gusset.castShadow = true;
-      group.add(gusset);
-
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.42, 0.60, -0.005),
-        new THREE.Vector3(side * 0.68, 0.54, 0.008),
-        new THREE.Vector3(side * 0.96, 0.32, 0.02),
-        new THREE.Vector3(side * 1.19, 0.06, 0.025)
-      ]);
-      const sleeveGeo = buildTubeSleeve(curve, 36, 24, (t) => ({
-        rx: 0.258 + t * 0.032,
-        rz: 0.242 + t * 0.028
-      }), 0.011);
-      const sleeve = new THREE.Mesh(sleeveGeo, mats.fabricMat);
-      sleeve.castShadow = true;
-      group.add(sleeve);
-
-      // Sleeve cuff hem band
-      const end = curve.getPointAt(0.995);
-      const tangent = curve.getTangentAt(0.995).normalize();
-      const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.276, 0.014, 10, 36), mats.ribMat);
-      cuffRing.position.copy(end);
-      cuffRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
-      cuffRing.scale.set(1.04, 0.94, 1);
-      group.add(cuffRing);
-
-      // Shoulder seam trim
-      const seamPts = [];
-      for (let k = 0; k <= 12; k++) {
-        const t = 0.22 + (k / 12) * 0.78;
-        const p = curve.getPointAt(t);
-        seamPts.push(new THREE.Vector3(p.x, p.y + 0.245, p.z));
-      }
-      const shoulderSeam = new THREE.Mesh(
-        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seamPts), 16, 0.0045, 6, false),
-        mats.seamMat
-      );
-      group.add(shoulderSeam);
-    });
-
-    // Subtle Center Back Vertical Seam
-    const backSeamPts = [];
-    for (let j = 0; j <= 16; j++) {
-      const v = 0.02 + (j / 16) * 0.92;
-      const p = teeProfile(Math.PI * 1.5, v);
-      backSeamPts.push(new THREE.Vector3(p.x, p.y, p.z - 0.006));
-    }
-    group.add(new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(backSeamPts), 20, 0.004, 6, false),
-      mats.seamMat
-    ));
-
-    // Printed Curved Brand Marks (Front Chest + Editorial Back)
-    if (!isWire) {
-      const frontTex = makeBrandPrintTexture({
-        fg: palette.print,
-        sub: palette.printSub,
-        title: 'SHYAM',
-        subtitle: 'WEAR YOUR IDENTITY',
-        meta: '280 GSM · DROP 04',
-        style: 'front-tee'
-      });
-      const frontMat = new THREE.MeshStandardMaterial({
-        map: frontTex,
-        transparent: true,
-        roughness: 0.72,
-        metalness: 0.04,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        depthWrite: false
-      });
-      const frontDecalGeo = buildCurvedDecal({
-        uMin: Math.PI * 0.24,
-        uMax: Math.PI * 0.76,
-        vMin: 0.42,
-        vMax: 0.79,
-        offset: 0.008,
-        profileFn: teeProfile
-      });
-      // Flip UVs horizontally so text reads left-to-right on front (+Z)
-      const fuv = frontDecalGeo.attributes.uv;
-      for (let i = 0; i < fuv.count; i++) fuv.setX(i, 1 - fuv.getX(i));
-      group.add(new THREE.Mesh(frontDecalGeo, frontMat));
-
-      const backTex = makeBrandPrintTexture({
-        fg: palette.print,
-        sub: palette.printSub,
-        title: 'SHYAM',
-        subtitle: 'WEAR YOUR IDENTITY',
-        meta: 'COLLECTION 04 · 2026–27',
-        style: 'back-editorial'
-      });
-      const backMat = new THREE.MeshStandardMaterial({
-        map: backTex,
-        transparent: true,
-        roughness: 0.75,
-        metalness: 0.04,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        depthWrite: false
-      });
-      const backDecalGeo = buildCurvedDecal({
-        uMin: Math.PI * 1.18,
-        uMax: Math.PI * 1.82,
-        vMin: 0.28,
-        vMax: 0.80,
-        offset: 0.008,
-        profileFn: teeProfile
-      });
-      // Back reads left-to-right when viewed from -Z
-      const buv = backDecalGeo.attributes.uv;
-      for (let i = 0; i < buv.count; i++) buv.setX(i, 1 - buv.getX(i));
-      group.add(new THREE.Mesh(backDecalGeo, backMat));
-    }
-
-    group.position.y = 0.05;
-    return group;
-  }
-
-  function buildArchivalHoodie(palette, lighting, textures) {
-    const group = new THREE.Group();
-    const mats = createMaterialSet(palette, lighting, textures);
-    const isWire = lighting === 'wireframe';
-
-    // Heavyweight Fleece Torso
-    const torsoGeo = buildLoftedShell({ radialSegs: 76, heightSegs: 44, profileFn: hoodieProfile });
-    const torso = new THREE.Mesh(torsoGeo, mats.fleeceMat);
-    torso.castShadow = true;
-    group.add(torso);
-
-    if (isWire) {
-      const coreMat = new THREE.MeshBasicMaterial({ color: '#0F0F0E', transparent: true, opacity: 0.72 });
-      const core = new THREE.Mesh(torsoGeo, coreMat);
-      core.scale.set(0.985, 0.985, 0.985);
-      group.add(core);
-    }
-
-    // Thick Ribbed Waistband Hem
-    const hemGeo = buildLoftedShell({
-      radialSegs: 68,
-      heightSegs: 12,
-      profileFn: (theta, v) => {
-        const y = -1.12 + v * 0.22;
-        const flare = 0.98 + v * 0.04;
-        const pt = superellipsePoint(theta, 0.69 * flare, 0.305 * flare, 2.55);
-        return { x: pt.x, y, z: pt.z };
-      }
-    });
-    group.add(new THREE.Mesh(hemGeo, mats.ribMat));
-
-    // Sculpted Double-Layer Archival Hood
-    const hoodGeo = buildLoftedShell({
-      radialSegs: 52,
-      heightSegs: 28,
-      profileFn: (theta, v) => {
-        // v = 0 rests seamlessly on shoulders/neck, v = 1 rises to softly slouched hood crown
-        const y = 0.80 + v * 0.62 - Math.pow(v, 2.2) * 0.07;
-        const arch = Math.sin(v * Math.PI * 0.88);
-        const rx = 0.34 + arch * 0.14 - Math.pow(v, 3.0) * 0.15;
-        const rz = 0.28 + arch * 0.16 - Math.pow(v, 2.8) * 0.11;
-        const pt = superellipsePoint(theta, rx, rz, 2.1);
-
-        // Shift backward naturally so front opens to frame the neck & chest
-        let zShift = -0.06 - v * 0.23;
-        let x = pt.x;
-        let z = pt.z + zShift;
-
-        // Open front notch slightly lower and flatter
-        if (Math.sin(theta) > 0.35 && v < 0.72) {
-          const openAmt = (Math.sin(theta) - 0.35) * (1 - v / 0.72);
-          z -= openAmt * 0.06;
-        }
-        // Soft natural fleece hood fold waves
-        const wave = Math.sin(theta * 3 + v * 4.2) * 0.014;
-        return { x: x + (x / (Math.hypot(x, z) || 1)) * wave, y, z: z + wave * 0.5 };
-      }
-    });
-    const hood = new THREE.Mesh(hoodGeo, mats.fleeceMat);
-    group.add(hood);
-
-    // Rolled front hood collar rim
-    const collarRimPts = [];
-    for (let i = 0; i <= 26; i++) {
-      const t = i / 26;
-      const ang = -Math.PI * 0.16 + t * Math.PI * 1.32;
-      const cx = Math.cos(ang) * 0.33;
-      const cy = 0.90 + Math.sin(ang) * 0.40;
-      const cz = 0.14 - Math.sin(ang) * 0.14;
-      collarRimPts.push(new THREE.Vector3(cx, cy, cz));
-    }
-    const hoodRim = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(collarRimPts), 36, 0.055, 12, false),
-      mats.fleeceMat
-    );
-    group.add(hoodRim);
-
-    // Inner neck shadow disc
-    const innerDisc = new THREE.Mesh(new THREE.CircleGeometry(0.26, 28), mats.innerMat);
-    innerDisc.position.set(0, 0.87, -0.04);
-    innerDisc.rotation.x = -Math.PI / 2.2;
-    group.add(innerDisc);
-
-    // Braided Drawcords with Metallic Eyelets & Aglets (sampled directly on outer chest surface)
-    [-1, 1].forEach(side => {
-      const thTop = Math.PI * 0.5 - side * 0.24;
-      const pTop = hoodieProfile(thTop, 0.87);
-      const eyelet = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.008, 8, 18), mats.accentMetalMat);
-      eyelet.position.set(pTop.x, pTop.y + 0.04, pTop.z + 0.075);
-      eyelet.rotation.x = 0.25;
-      eyelet.rotation.y = side * -0.18;
-      group.add(eyelet);
-
-      const cordLen = side === -1 ? 0.56 : 0.49;
-      const pMid1 = hoodieProfile(thTop, 0.72);
-      const pMid2 = hoodieProfile(thTop, 0.58);
-      const cordCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(pTop.x, pTop.y + 0.04, pTop.z + 0.088),
-        new THREE.Vector3(pMid1.x + side * 0.014, pMid1.y + 0.02, pMid1.z + 0.055),
-        new THREE.Vector3(pMid2.x + side * 0.004, pMid2.y, pMid2.z + 0.052),
-        new THREE.Vector3(pMid2.x + side * 0.016, (pTop.y + 0.04) - cordLen, Math.max(pMid2.z, pMid1.z) + 0.058)
-      ]);
-      const cordMat = isWire ? mats.seamMat : new THREE.MeshStandardMaterial({
-        color: new THREE.Color(palette.print),
-        roughness: 0.86,
-        metalness: 0.02
-      });
-      group.add(new THREE.Mesh(new THREE.TubeGeometry(cordCurve, 28, 0.014, 10, false), cordMat));
-
-      const agletTip = cordCurve.getPointAt(1.0);
-      const aglet = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.015, 0.068, 14), mats.accentMetalMat);
-      aglet.position.set(agletTip.x, agletTip.y - 0.026, agletTip.z);
-      group.add(aglet);
-    });
-
-    // Sculpted Kangaroo Front Pocket (clean outward radial offset, zero z-fighting)
-    const pocketProfile = (theta, v) => {
-      const p = hoodieProfile(theta, v);
-      const topFactor = (v - 0.09) / 0.25;
-      return {
-        x: p.x * (1 - topFactor * 0.22),
-        y: p.y,
-        z: p.z
-      };
-    };
-    const pocketGeo = buildCurvedDecal({
-      uMin: Math.PI * 0.26,
-      uMax: Math.PI * 0.74,
-      vMin: 0.09,
-      vMax: 0.34,
-      uSegs: 26,
-      vSegs: 16,
-      offset: 0.056,
-      profileFn: pocketProfile
-    });
-    const pocketMat = isWire ? mats.fleeceMat : mats.fleeceMat.clone();
-    if (!isWire) {
-      pocketMat.polygonOffset = true;
-      pocketMat.polygonOffsetFactor = -3;
-    }
-    group.add(new THREE.Mesh(pocketGeo, pocketMat));
-
-    // Pocket crisp top-stitch borders positioned cleanly proud of pocket surface
-    const pBottom = [];
-    const pTop = [];
-    for (let i = 0; i <= 20; i++) {
-      const th = Math.PI * 0.26 + (i / 20) * Math.PI * 0.48;
-      const pb = pocketProfile(th, 0.09);
-      const pt = pocketProfile(th, 0.34);
-      const lb = Math.hypot(pb.x, pb.z) || 1;
-      const lt = Math.hypot(pt.x, pt.z) || 1;
-      pBottom.push(new THREE.Vector3(pb.x + (pb.x / lb) * 0.061, pb.y, pb.z + (pb.z / lb) * 0.061));
-      pTop.push(new THREE.Vector3(pt.x + (pt.x / lt) * 0.061, pt.y, pt.z + (pt.z / lt) * 0.061));
-    }
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pBottom), 22, 0.0055, 6, false), mats.seamMat));
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pTop), 22, 0.0055, 6, false), mats.seamMat));
-
-    // Angled side hand-entry trims closing cleanly back to torso
-    [-1, 1].forEach(side => {
-      const entryPts = [];
-      for (let k = 0; k <= 12; k++) {
-        const t = k / 12;
-        const v = 0.09 + t * 0.25;
-        const th = side === 1 ? Math.PI * 0.26 : Math.PI * 0.74;
-        const p = pocketProfile(th, v);
-        const l = Math.hypot(p.x, p.z) || 1;
-        entryPts.push(new THREE.Vector3(p.x + (p.x / l) * 0.060, p.y, p.z + (p.z / l) * 0.060));
-      }
-      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(entryPts), 14, 0.012, 8, false), mats.seamMat));
-    });
-
-    // Long Plush Dropped Sleeves + Seamless Shoulder Gussets + Thick Ribbed Wrist Cuffs
-    [-1, 1].forEach(side => {
-      const gusset = new THREE.Mesh(new THREE.SphereGeometry(0.305, 28, 22), mats.fleeceMat);
-      gusset.position.set(side * 0.56, 0.57, 0.01);
-      gusset.scale.set(1.20, 1.00, 1.05);
-      gusset.castShadow = true;
-      group.add(gusset);
-
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.44, 0.60, -0.005),
-        new THREE.Vector3(side * 0.76, 0.46, 0.02),
-        new THREE.Vector3(side * 0.96, 0.04, 0.05),
-        new THREE.Vector3(side * 1.00, -0.44, 0.09),
-        new THREE.Vector3(side * 0.96, -0.78, 0.12)
-      ]);
-      const sleeveGeo = buildTubeSleeve(curve, 36, 32, (t) => {
-        // Gentle blouson stack near wrist cuff
-        const stack = Math.sin(t * Math.PI * 1.1) * 0.028 + (t > 0.75 ? Math.sin(((t - 0.75) / 0.25) * Math.PI) * 0.032 : 0);
-        const taper = 1 - t * 0.34;
-        return {
-          rx: 0.268 * taper + stack,
-          rz: 0.248 * taper + stack
-        };
-      }, 0.016);
-      group.add(new THREE.Mesh(sleeveGeo, mats.fleeceMat));
-
-      // Thick ribbed cuff
-      const cuffPos = curve.getPointAt(0.99);
-      const tangent = curve.getTangentAt(0.99).normalize();
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.132, 0.18, 32, 1, false), mats.ribMat);
-      cuff.position.copy(cuffPos).addScaledVector(tangent, 0.075);
-      cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), tangent);
-      group.add(cuff);
-    });
-
-    // Chest & Back Branding
-    if (!isWire) {
-      const frontTex = makeBrandPrintTexture({
-        fg: palette.print,
-        sub: palette.printSub,
-        title: 'SHYAM',
-        style: 'front-hoodie'
-      });
-      const frontMat = new THREE.MeshStandardMaterial({
-        map: frontTex,
-        transparent: true,
-        roughness: 0.76,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        depthWrite: false
-      });
-      const frontDecalGeo = buildCurvedDecal({
-        uMin: Math.PI * 0.30,
-        uMax: Math.PI * 0.70,
-        vMin: 0.48,
-        vMax: 0.74,
-        offset: 0.009,
-        profileFn: hoodieProfile
-      });
-      const fuv = frontDecalGeo.attributes.uv;
-      for (let i = 0; i < fuv.count; i++) fuv.setX(i, 1 - fuv.getX(i));
-      group.add(new THREE.Mesh(frontDecalGeo, frontMat));
-
-      const backTex = makeBrandPrintTexture({
-        fg: palette.print,
-        sub: palette.printSub,
-        title: 'SHYAM',
-        subtitle: 'ARCHIVAL EDITION',
-        meta: '460 GSM · HEAVYWEIGHT FLEECE',
-        style: 'back-editorial'
-      });
-      const backMat = new THREE.MeshStandardMaterial({
-        map: backTex,
-        transparent: true,
-        roughness: 0.78,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        depthWrite: false
-      });
-      const backDecalGeo = buildCurvedDecal({
-        uMin: Math.PI * 1.20,
-        uMax: Math.PI * 1.80,
-        vMin: 0.25,
-        vMax: 0.72,
-        offset: 0.009,
-        profileFn: hoodieProfile
-      });
-      const buv = backDecalGeo.attributes.uv;
-      for (let i = 0; i < buv.count; i++) buv.setX(i, 1 - buv.getX(i));
-      group.add(new THREE.Mesh(backDecalGeo, backMat));
-    }
-
-    group.position.y = 0.02;
-    return group;
-  }
-
-  function buildBrandEmblem(palette, lighting, textures) {
-    const group = new THREE.Group();
-    const mats = createMaterialSet(palette, lighting, textures);
-    const isWire = lighting === 'wireframe';
-
-    // Core sculptural octagonal chamfered medallion
-    const octShape = new THREE.Shape();
-    const sides = 8;
-    const rad = 0.88;
-    for (let i = 0; i < sides; i++) {
-      const a = (i / sides) * Math.PI * 2 + Math.PI / 8;
-      const x = Math.cos(a) * rad;
-      const y = Math.sin(a) * rad;
-      if (i === 0) octShape.moveTo(x, y);
-      else octShape.lineTo(x, y);
-    }
-    octShape.closePath();
-
-    const holePath = new THREE.Path();
-    holePath.absarc(0, 0, 0.70, 0, Math.PI * 2, true);
-    octShape.holes.push(holePath);
-
-    const frameGeo = new THREE.ExtrudeGeometry(octShape, {
-      depth: 0.14,
-      bevelEnabled: true,
-      bevelThickness: 0.045,
-      bevelSize: 0.035,
-      bevelSegments: 5
-    });
-    frameGeo.center();
-    group.add(new THREE.Mesh(frameGeo, mats.metalMat));
-
-    // Recessed circular disc core
-    const discGeo = new THREE.CylinderGeometry(0.715, 0.715, 0.11, 64);
-    discGeo.rotateX(Math.PI / 2);
-    group.add(new THREE.Mesh(discGeo, isWire ? mats.metalMat : new THREE.MeshStandardMaterial({
-      color: new THREE.Color(palette.metalDark),
-      roughness: 0.42,
-      metalness: 0.72,
-      bumpMap: textures.metalBump,
-      bumpScale: 0.008
-    })));
-
-    // Precision outer stepped accent rim ring
-    const accentRing = new THREE.Mesh(new THREE.TorusGeometry(0.715, 0.018, 16, 80), mats.accentMetalMat);
-    accentRing.position.z = 0.072;
-    group.add(accentRing);
-    const accentRingBack = accentRing.clone();
-    accentRingBack.position.z = -0.072;
-    group.add(accentRingBack);
-
-    // Sculptural beveled geometric "S" monogram ribbon (front + mirrored back feel)
-    const sCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.24, 0.31, 0),
-      new THREE.Vector3(0.02, 0.39, 0),
-      new THREE.Vector3(-0.22, 0.25, 0),
-      new THREE.Vector3(-0.18, 0.06, 0),
-      new THREE.Vector3(0.18, -0.06, 0),
-      new THREE.Vector3(0.22, -0.25, 0),
-      new THREE.Vector3(-0.02, -0.39, 0),
-      new THREE.Vector3(-0.24, -0.31, 0)
-    ]);
-    const monoGeo = new THREE.TubeGeometry(sCurve, 64, 0.072, 20, false);
-    const monoFront = new THREE.Mesh(monoGeo, mats.accentMetalMat);
-    monoFront.position.z = 0.095;
-    group.add(monoFront);
-
-    // Subtle rounded end-caps / sculptural serif finials on the S monogram
-    const capGeo = new THREE.SphereGeometry(0.078, 18, 14);
-    const topCap = new THREE.Mesh(capGeo, mats.accentMetalMat);
-    topCap.position.set(0.24, 0.31, 0.095);
-    group.add(topCap);
-    const botCap = new THREE.Mesh(capGeo, mats.accentMetalMat);
-    botCap.position.set(-0.24, -0.31, 0.095);
-    group.add(botCap);
-
-    // Subtle engraved circular typography ring (front)
-    if (!isWire) {
-      const ringTex = makeBrandPrintTexture({
-        width: 512,
-        height: 512,
-        fg: palette.metalAccent,
-        style: 'emblem-ring'
-      });
-      const ringFace = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.38, 1.38),
-        new THREE.MeshStandardMaterial({
-          map: ringTex,
-          transparent: true,
-          roughness: 0.32,
-          metalness: 0.78,
-          depthWrite: false
-        })
-      );
-      ringFace.position.z = 0.064;
-      group.add(ringFace);
-
-      // Rear museum-grade "04 / IDENTITY" mark
-      const backTex = makeBrandPrintTexture({
-        width: 512,
-        height: 512,
-        fg: palette.metalAccent,
-        sub: palette.print,
-        style: 'emblem-back'
-      });
-      const backFace = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.18, 1.18),
-        new THREE.MeshStandardMaterial({
-          map: backTex,
-          transparent: true,
-          roughness: 0.34,
-          metalness: 0.76,
-          depthWrite: false
-        })
-      );
-      backFace.position.z = -0.064;
-      backFace.rotation.y = Math.PI;
-      group.add(backFace);
-    }
-
-    // Wide orbital counter-rotating atelier rings framing the octagon without bisecting the S
-    const orbitA = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.010, 14, 108), mats.accentMetalMat);
-    orbitA.rotation.set(Math.PI * 0.42, Math.PI * 0.08, Math.PI * 0.06);
-    orbitA.userData.spinRole = 'orbitA';
-    group.add(orbitA);
-
-    const orbitBMat = isWire ? mats.accentMetalMat : new THREE.MeshStandardMaterial({
-      color: new THREE.Color(palette.printSub),
-      roughness: 0.30,
-      metalness: 0.84,
-      transparent: true,
-      opacity: 0.72
-    });
-    const orbitB = new THREE.Mesh(new THREE.TorusGeometry(1.31, 0.007, 12, 108), orbitBMat);
-    orbitB.rotation.set(-Math.PI * 0.39, Math.PI * 0.14, -Math.PI * 0.05);
-    orbitB.userData.spinRole = 'orbitB';
-    group.add(orbitB);
-
-    // 4 tiny cardinal diamond rivets on the octagonal bezel
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      const stud = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), mats.accentMetalMat);
-      stud.position.set(Math.cos(a) * 0.80, Math.sin(a) * 0.80, 0.11);
-      group.add(stud);
-      const studBack = stud.clone();
-      studBack.position.z = -0.11;
-      group.add(studBack);
-    }
-
-    group.position.y = 0.05;
-    return group;
-  }
-
-  // ---------- Lighting Setup ----------
-  function applyLightingRig(rig, style) {
-    if (style === 'studio') {
-      rig.hemi.color.set('#FFFDF9');
-      rig.hemi.groundColor.set('#26231F');
-      rig.hemi.intensity = 1.15;
-
-      rig.key.color.set('#FFF8EC');
-      rig.key.intensity = 2.65;
-      rig.key.position.set(3.2, 4.4, 4.5);
-
-      rig.fill.color.set('#DCE4EE');
-      rig.fill.intensity = 1.05;
-      rig.fill.position.set(-4.0, 1.5, 3.0);
-
-      rig.rim.color.set('#F5E6CC');
-      rig.rim.intensity = 1.6;
-      rig.rim.position.set(0.2, 3.0, -4.4);
-
-      rig.floorMat.opacity = 0.62;
-    } else if (style === 'dramatic') {
-      rig.hemi.color.set('#C9BFA9');
-      rig.hemi.groundColor.set('#080807');
-      rig.hemi.intensity = 0.28;
-
-      rig.key.color.set('#FFDDA8');
-      rig.key.intensity = 3.85;
-      rig.key.position.set(4.5, 3.0, 1.8);
-
-      rig.fill.color.set('#64748B');
-      rig.fill.intensity = 0.22;
-      rig.fill.position.set(-3.5, 0.6, 2.0);
-
-      rig.rim.color.set('#FFE9C2');
-      rig.rim.intensity = 3.4;
-      rig.rim.position.set(-2.4, 2.6, -4.0);
-
-      rig.floorMat.opacity = 0.85;
-    } else {
-      // wireframe
-      rig.hemi.color.set('#FFFFFF');
-      rig.hemi.groundColor.set('#0F0F0E');
-      rig.hemi.intensity = 0.85;
-      rig.key.intensity = 1.2;
-      rig.fill.intensity = 0.6;
-      rig.rim.intensity = 1.4;
-      rig.floorMat.opacity = 0.35;
-    }
-  }
-
-  // ---------- Disposer ----------
-  function disposeObjectTree(obj) {
+  function disposeTree(obj) {
+    if (!obj) return;
     obj.traverse(child => {
       if (child.geometry) child.geometry.dispose();
       if (child.material) {
@@ -1407,31 +275,56 @@
     });
   }
 
-  // ---------- Controller Mounting ----------
-  function syncControlUI(rootEl) {
+  function syncActiveUI(rootEl, photos) {
     if (!rootEl) return;
-    rootEl.querySelectorAll('[data-3d-model]').forEach(btn => {
-      const active = btn.dataset['3dModel'] === state.model;
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      btn.classList.toggle('is-active', active);
+    const total = photos.length;
+    const active = photos[wrapIndex(state.activeIndex, total)] || null;
+
+    rootEl.querySelectorAll('[data-3d-layout]').forEach(btn => {
+      const isActive = btn.dataset['3dLayout'] === state.layout;
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      btn.classList.toggle('is-active', isActive);
     });
-    rootEl.querySelectorAll('[data-3d-color]').forEach(btn => {
-      const active = btn.dataset['3dColor'] === state.color;
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      btn.classList.toggle('is-active', active);
+
+    rootEl.querySelectorAll('[data-3d-mood]').forEach(btn => {
+      const isActive = btn.dataset['3dMood'] === state.mood;
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      btn.classList.toggle('is-active', isActive);
     });
-    rootEl.querySelectorAll('[data-3d-light]').forEach(btn => {
-      const active = btn.dataset['3dLight'] === state.lighting;
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      btn.classList.toggle('is-active', active);
+
+    const titleEl = rootEl.querySelector('#hero-3d-title');
+    const metaEl = rootEl.querySelector('#hero-3d-meta');
+    const priceEl = rootEl.querySelector('#hero-3d-price');
+    const countEl = rootEl.querySelector('#hero-3d-count');
+    const openBtn = rootEl.querySelector('#hero-3d-open-product');
+
+    if (active) {
+      if (titleEl) titleEl.textContent = active.name;
+      if (metaEl) metaEl.textContent = active.category || 'Collection 04';
+      if (priceEl) priceEl.textContent = formatINR(active.price);
+      if (countEl) countEl.textContent = `${wrapIndex(state.activeIndex, total) + 1} / ${total}`;
+      if (openBtn) openBtn.dataset.openProduct = active.id;
+    }
+
+    // Highlight active photo thumbnail button
+    rootEl.querySelectorAll('[data-3d-photo-idx]').forEach(btn => {
+      const idx = Number(btn.dataset['3dPhotoIdx']);
+      const isActive = idx === wrapIndex(state.activeIndex, total);
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
-    const meta = MODEL_META[state.model];
-    const specEl = rootEl.querySelector('#hero-3d-spec');
-    const detailEl = rootEl.querySelector('#hero-3d-detail');
-    const colorNameEl = rootEl.querySelector('#hero-3d-color-name');
-    if (specEl && meta) specEl.textContent = meta.spec;
-    if (detailEl && meta) detailEl.textContent = meta.detail;
-    if (colorNameEl && PALETTES[state.color]) colorNameEl.textContent = PALETTES[state.color].label;
+  }
+
+  function renderThumbnailStrip(rootEl, photos) {
+    const strip = rootEl.querySelector('#hero-3d-thumbs');
+    if (!strip) return;
+    strip.innerHTML = photos.map((p, idx) => `
+      <button type="button" data-3d-photo-idx="${idx}" aria-label="View ${String(p.name || 'photo').replace(/"/g, '&quot;')} in 3D"
+        aria-pressed="${idx === wrapIndex(state.activeIndex, photos.length) ? 'true' : 'false'}"
+        class="ctrl-3d-thumb ${idx === wrapIndex(state.activeIndex, photos.length) ? 'is-active' : ''}">
+        <img src="${p.img}" alt="${String(p.name || '').replace(/"/g, '&quot;')}" loading="lazy" />
+      </button>
+    `).join('');
   }
 
   function mount() {
@@ -1440,10 +333,15 @@
     const stageEl = document.getElementById('hero-3d-stage');
     if (!rootEl || !stageEl) return;
 
-    syncControlUI(rootEl);
+    let photos = getPhotos();
+    if (photos.length === 0) return;
+    state.activeIndex = wrapIndex(state.activeIndex, photos.length);
 
-    const statusHint = rootEl.querySelector('#hero-3d-hint');
+    renderThumbnailStrip(rootEl, photos);
+    syncActiveUI(rootEl, photos);
+
     const loaderEl = rootEl.querySelector('#hero-3d-loader');
+    const hintEl = rootEl.querySelector('#hero-3d-hint');
     const fallbackEl = rootEl.querySelector('#hero-3d-fallback');
 
     let disposed = false;
@@ -1452,82 +350,252 @@
     let renderer = null;
     let scene = null;
     let camera = null;
-    let pivot = null;
-    let currentMesh = null;
-    let rig = null;
-    let sharedTextures = null;
+    let cardsGroup = null;
+    let dustPoints = null;
+    let keyLight = null;
+    let rimLight = null;
+    let hemiLight = null;
+    let floorMesh = null;
 
-    // Spin & touch state
-    let rotY = 0.28;
-    let rotX = 0.06;
-    let targetRotY = 0.28;
-    let targetRotX = 0.06;
-    let velY = 0;
+    let cards = []; // { group, frontMesh, frontMat, colorTex, monoTex, index, item, curPos, curRot, curScale, targetOp }
+    let photoSig = '';
+
+    // Smooth continuous scroll position along items
+    let scrollPos = state.activeIndex;
+    let targetScrollPos = state.activeIndex;
+    let vel = 0;
+
+    // Gentle pointer parallax tilt (desktop mouse hover)
+    let pointerParallaxX = 0;
+    let pointerParallaxY = 0;
+    let smoothParallaxX = 0;
+    let smoothParallaxY = 0;
+
+    // Drag tracking
     let isDragging = false;
+    let dragMoved = false;
     let pointerId = null;
     let startX = 0;
     let startY = 0;
     let lastX = 0;
-    let lastY = 0;
     let touchAxis = null; // 'h' | 'v' | null
-    let lastInteractTime = performance.now() - 4000;
-    let modelSwapAnim = 1;
+    let lastInteract = performance.now();
 
-    function rebuildModel(animate = true) {
-      if (!scene || !pivot || !sharedTextures) return;
-      if (currentMesh) {
-        pivot.remove(currentMesh);
-        disposeObjectTree(currentMesh);
-        currentMesh = null;
+    const CARD_W = 1.54;
+    const CARD_H = 2.05;
+    const CARD_D = 0.058;
+
+    function getPhotosSignature(list) {
+      return list.map(p => `${p.id}::${(p.img || '').slice(0, 64)}::${(p.img || '').length}::${p.price}::${p.name}`).join('|');
+    }
+
+    function applyMoodLighting() {
+      if (!hemiLight || !keyLight || !rimLight) return;
+      if (state.mood === 'gallery') {
+        hemiLight.intensity = 1.1;
+        keyLight.color.set('#FFFDF9');
+        keyLight.intensity = 1.85;
+        keyLight.position.set(1.6, 2.8, 5.2);
+        rimLight.color.set('#E6D5B8');
+        rimLight.intensity = 1.15;
+        if (floorMesh) floorMesh.material.opacity = 0.92;
+      } else if (state.mood === 'dramatic') {
+        hemiLight.intensity = 0.42;
+        keyLight.color.set('#FFE7C2');
+        keyLight.intensity = 2.65;
+        keyLight.position.set(3.4, 2.5, 4.2);
+        rimLight.color.set('#F5D7A1');
+        rimLight.intensity = 2.1;
+        if (floorMesh) floorMesh.material.opacity = 1.0;
+      } else {
+        // mono editorial
+        hemiLight.intensity = 0.95;
+        keyLight.color.set('#FFFFFF');
+        keyLight.intensity = 2.05;
+        keyLight.position.set(0.6, 2.8, 5.0);
+        rimLight.color.set('#DCE2EA');
+        rimLight.intensity = 1.35;
+        if (floorMesh) floorMesh.material.opacity = 0.72;
       }
-      const palette = PALETTES[state.color] || PALETTES.black;
-      if (state.model === 'tee') currentMesh = buildOversizedTee(palette, state.lighting, sharedTextures);
-      else if (state.model === 'hoodie') currentMesh = buildArchivalHoodie(palette, state.lighting, sharedTextures);
-      else currentMesh = buildBrandEmblem(palette, state.lighting, sharedTextures);
 
-      pivot.add(currentMesh);
-      applyLightingRig(rig, state.lighting);
-      if (animate) modelSwapAnim = 0;
-      syncControlUI(rootEl);
+      const isMono = state.mood === 'mono';
+      cards.forEach(c => {
+        const nextMap = isMono ? c.monoTex : c.colorTex;
+        if (c.frontMat.map !== nextMap) {
+          c.frontMat.map = nextMap;
+          c.frontMat.needsUpdate = true;
+        }
+      });
+    }
+
+    async function buildCards(list) {
+      if (!scene || !cardsGroup) return;
+      const nextSig = getPhotosSignature(list);
+      if (nextSig === photoSig && cards.length > 0) return;
+      photoSig = nextSig;
+
+      // Clear previous cards
+      cards.forEach(c => {
+        cardsGroup.remove(c.group);
+        if (c.colorTex) c.colorTex.dispose();
+        if (c.monoTex) c.monoTex.dispose();
+        disposeTree(c.group);
+      });
+      cards = [];
+
+      // Load all owner model photos in parallel
+      const loadedImgs = await Promise.all(list.map(p => loadImageElement(p.img)));
+      if (disposed) return;
+
+      const bodyGeo = new THREE.BoxGeometry(CARD_W + 0.08, CARD_H + 0.08, CARD_D);
+      const trimGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(CARD_W + 0.095, CARD_H + 0.095, CARD_D + 0.008));
+      const frontGeo = new THREE.PlaneGeometry(CARD_W, CARD_H);
+      const backGeo = new THREE.PlaneGeometry(CARD_W + 0.04, CARD_H + 0.04);
+
+      const trimMat = new THREE.LineBasicMaterial({
+        color: '#C9B38C',
+        transparent: true,
+        opacity: 0.58
+      });
+
+      list.forEach((item, index) => {
+        const g = new THREE.Group();
+        const imgEl = loadedImgs[index];
+        const colorTex = makePhotoTexture(imgEl, item, false);
+        const monoTex = makePhotoTexture(imgEl, item, true);
+        const backTex = makeBackPlacardTexture(item);
+
+        // Brushed obsidian architectural slab backing
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: '#141413',
+          roughness: 0.42,
+          metalness: 0.55
+        });
+        const slab = new THREE.Mesh(bodyGeo, bodyMat);
+        g.add(slab);
+
+        // Delicate champagne-brass architectural edge frame
+        const edge = new THREE.LineSegments(trimGeo, trimMat);
+        g.add(edge);
+
+        // Crisp REAL model photo front face
+        const frontMat = new THREE.MeshBasicMaterial({
+          map: state.mood === 'mono' ? monoTex : colorTex,
+          color: new THREE.Color('#FFFFFF'),
+          transparent: true,
+          opacity: 1
+        });
+        const frontMesh = new THREE.Mesh(frontGeo, frontMat);
+        frontMesh.position.z = CARD_D / 2 + 0.004;
+        frontMesh.userData.cardIndex = index;
+        frontMesh.userData.productId = item.id;
+        g.add(frontMesh);
+
+        // Subtle glass specular rim gleam layer (responds to light/angle subtly)
+        const sheenMat = new THREE.MeshStandardMaterial({
+          color: '#FFFFFF',
+          roughness: 0.14,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.04,
+          depthWrite: false
+        });
+        const sheenMesh = new THREE.Mesh(frontGeo, sheenMat);
+        sheenMesh.position.z = CARD_D / 2 + 0.006;
+        g.add(sheenMesh);
+
+        // Back editorial placard (name, category, real ₹ price)
+        const backMat = new THREE.MeshBasicMaterial({
+          map: backTex,
+          transparent: true,
+          opacity: 1
+        });
+        const backMesh = new THREE.Mesh(backGeo, backMat);
+        backMesh.position.z = -(CARD_D / 2 + 0.004);
+        backMesh.rotation.y = Math.PI;
+        g.add(backMesh);
+
+        cardsGroup.add(g);
+        cards.push({
+          group: g,
+          frontMesh,
+          frontMat,
+          bodyMat,
+          backMat,
+          colorTex,
+          monoTex,
+          index,
+          item
+        });
+      });
+
+      applyMoodLighting();
+      if (loaderEl) loaderEl.classList.add('is-ready');
+      renderThumbnailStrip(rootEl, list);
+      syncActiveUI(rootEl, list);
+    }
+
+    function selectIndex(idx, instant = false) {
+      const len = cards.length || photos.length;
+      if (!len) return;
+      const wrapped = wrapIndex(idx, len);
+      const delta = shortestDelta(wrapIndex(targetScrollPos, len), wrapped, len);
+      targetScrollPos += delta;
+      if (instant) scrollPos = targetScrollPos;
+      state.activeIndex = wrapped;
+      lastInteract = performance.now();
+      syncActiveUI(rootEl, photos);
+    }
+
+    function openProductById(productId) {
+      if (!productId) return;
+      // Trigger the site's existing click delegation handler cleanly
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.openProduct = productId;
+      btn.style.display = 'none';
+      document.body.appendChild(btn);
+      btn.click();
+      btn.remove();
     }
 
     function onClick(e) {
-      const mBtn = e.target.closest('[data-3d-model]');
-      if (mBtn) {
-        const next = mBtn.dataset['3dModel'];
-        if (next && next !== state.model) {
-          state.model = next;
-          // Give a subtle luxury reveal turn when switching garments
-          targetRotY += 0.25;
-          lastInteractTime = performance.now();
-          rebuildModel(true);
+      const layoutBtn = e.target.closest('[data-3d-layout]');
+      if (layoutBtn) {
+        const next = layoutBtn.dataset['3dLayout'];
+        if (next && next !== state.layout) {
+          state.layout = next;
+          lastInteract = performance.now();
+          syncActiveUI(rootEl, photos);
         }
         return;
       }
-      const cBtn = e.target.closest('[data-3d-color]');
-      if (cBtn) {
-        const next = cBtn.dataset['3dColor'];
-        if (next && next !== state.color) {
-          state.color = next;
-          rebuildModel(false);
+      const moodBtn = e.target.closest('[data-3d-mood]');
+      if (moodBtn) {
+        const next = moodBtn.dataset['3dMood'];
+        if (next && next !== state.mood) {
+          state.mood = next;
+          applyMoodLighting();
+          syncActiveUI(rootEl, photos);
         }
         return;
       }
-      const lBtn = e.target.closest('[data-3d-light]');
-      if (lBtn) {
-        const next = lBtn.dataset['3dLight'];
-        if (next && next !== state.lighting) {
-          state.lighting = next;
-          rebuildModel(false);
+      const thumbBtn = e.target.closest('[data-3d-photo-idx]');
+      if (thumbBtn) {
+        selectIndex(Number(thumbBtn.dataset['3dPhotoIdx']));
+        if (!state.hasInteracted && hintEl) {
+          state.hasInteracted = true;
+          hintEl.classList.add('is-hidden');
         }
         return;
       }
-      const rBtn = e.target.closest('#hero-3d-reset');
-      if (rBtn) {
-        targetRotY = 0.28;
-        targetRotX = 0.06;
-        velY = 0;
-        lastInteractTime = performance.now();
+      if (e.target.closest('#hero-3d-prev')) {
+        selectIndex(state.activeIndex - 1);
+        return;
+      }
+      if (e.target.closest('#hero-3d-next')) {
+        selectIndex(state.activeIndex + 1);
+        return;
       }
     }
 
@@ -1535,10 +603,11 @@
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
       pointerId = e.pointerId;
       startX = lastX = e.clientX;
-      startY = lastY = e.clientY;
+      startY = e.clientY;
+      dragMoved = false;
+      vel = 0;
       touchAxis = e.pointerType === 'mouse' ? 'h' : null;
       isDragging = e.pointerType === 'mouse';
-      velY = 0;
       if (e.pointerType === 'mouse') {
         stageEl.classList.add('is-dragging');
         try { stageEl.setPointerCapture(pointerId); } catch (_) {}
@@ -1546,22 +615,29 @@
     }
 
     function onPointerMove(e) {
+      // Soft mouse parallax across the gallery even when not dragging
+      if (e.pointerType === 'mouse' && !isDragging) {
+        const rect = stageEl.getBoundingClientRect();
+        if (rect.width && rect.height) {
+          pointerParallaxX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+          pointerParallaxY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        }
+      }
+
       if (pointerId === null || e.pointerId !== pointerId) return;
       const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
+      const totalX = Math.abs(e.clientX - startX);
+      const totalY = Math.abs(e.clientY - startY);
       lastX = e.clientX;
-      lastY = e.clientY;
 
       if (e.pointerType !== 'mouse' && touchAxis === null) {
-        const totalX = Math.abs(e.clientX - startX);
-        const totalY = Math.abs(e.clientY - startY);
-        if (totalX + totalY < 6) return;
-        if (totalX > totalY * 1.15) {
+        if (totalX + totalY < 7) return;
+        if (totalX > totalY * 1.12) {
           touchAxis = 'h';
           isDragging = true;
           stageEl.classList.add('is-dragging');
         } else {
-          // Let vertical scroll proceed smoothly on phones!
+          // Allow vertical scroll on phones effortlessly!
           touchAxis = 'v';
           pointerId = null;
           return;
@@ -1569,23 +645,22 @@
       }
 
       if (!isDragging) return;
-      if (e.pointerType !== 'mouse') {
-        // Horizontal drag rotates smoothly while allowing vertical page scroll
-        targetRotY += dx * 0.011;
-        velY = dx * 0.008;
-      } else {
-        targetRotY += dx * 0.0095;
-        targetRotX = Math.max(-0.42, Math.min(0.48, targetRotX + dy * 0.006));
-        velY = dx * 0.007;
-      }
-      lastInteractTime = performance.now();
-      if (!state.hasInteracted) {
+      if (totalX > 5) dragMoved = true;
+
+      const sensitivity = e.pointerType === 'mouse' ? 0.0044 : 0.0056;
+      targetScrollPos -= dx * sensitivity;
+      vel = -dx * sensitivity;
+      lastInteract = performance.now();
+
+      if (!state.hasInteracted && hintEl && totalX > 10) {
         state.hasInteracted = true;
-        if (statusHint) statusHint.classList.add('is-hidden');
+        hintEl.classList.add('is-hidden');
       }
     }
 
     function onPointerUp(e) {
+      const wasDragging = isDragging;
+      const hadMoved = dragMoved;
       if (pointerId !== null && e.pointerId === pointerId) {
         try { stageEl.releasePointerCapture(pointerId); } catch (_) {}
       }
@@ -1593,13 +668,58 @@
       isDragging = false;
       touchAxis = null;
       stageEl.classList.remove('is-dragging');
+
+      // Handle crisp tap/click directly on a 3D photo panel via raycasting
+      if (wasDragging && !hadMoved && camera && cards.length > 0 && THREE) {
+        const rect = stageEl.getBoundingClientRect();
+        const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        const ny = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
+        const hits = ray.intersectObjects(cards.map(c => c.frontMesh), false);
+        if (hits.length > 0) {
+          const hit = hits[0].object;
+          const idx = hit.userData.cardIndex;
+          if (idx === state.activeIndex) {
+            openProductById(hit.userData.productId);
+          } else {
+            selectIndex(idx);
+          }
+          return;
+        }
+      }
+
+      // Magnetic snap to nearest real photo when drag ends
+      if (wasDragging && hadMoved && cards.length > 0) {
+        targetScrollPos = Math.round(targetScrollPos + vel * 6.5);
+        vel = 0;
+        const newIdx = wrapIndex(Math.round(targetScrollPos), cards.length);
+        if (newIdx !== state.activeIndex) {
+          state.activeIndex = newIdx;
+          syncActiveUI(rootEl, photos);
+        }
+      }
+    }
+
+    function onPointerLeave() {
+      pointerParallaxX = 0;
+      pointerParallaxY = 0;
     }
 
     rootEl.addEventListener('click', onClick);
     stageEl.addEventListener('pointerdown', onPointerDown, { passive: true });
     stageEl.addEventListener('pointermove', onPointerMove, { passive: true });
+    stageEl.addEventListener('pointerleave', onPointerLeave, { passive: true });
     window.addEventListener('pointerup', onPointerUp, { passive: true });
     window.addEventListener('pointercancel', onPointerUp, { passive: true });
+
+    const refresh = () => {
+      if (disposed) return;
+      photos = getPhotos();
+      if (photos.length === 0) return;
+      state.activeIndex = wrapIndex(state.activeIndex, photos.length);
+      buildCards(photos);
+    };
 
     const cleanup = () => {
       disposed = true;
@@ -1608,11 +728,23 @@
       rootEl.removeEventListener('click', onClick);
       stageEl.removeEventListener('pointerdown', onPointerDown);
       stageEl.removeEventListener('pointermove', onPointerMove);
+      stageEl.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
-      if (currentMesh) disposeObjectTree(currentMesh);
-      if (sharedTextures) {
-        Object.values(sharedTextures).forEach(t => { if (t && t.dispose) t.dispose(); });
+      cards.forEach(c => {
+        if (c.colorTex) c.colorTex.dispose();
+        if (c.monoTex) c.monoTex.dispose();
+        disposeTree(c.group);
+      });
+      cards = [];
+      if (floorMesh) {
+        if (floorMesh.material.map) floorMesh.material.map.dispose();
+        floorMesh.material.dispose();
+        floorMesh.geometry.dispose();
+      }
+      if (dustPoints) {
+        dustPoints.geometry.dispose();
+        dustPoints.material.dispose();
       }
       if (renderer) {
         renderer.dispose();
@@ -1622,24 +754,24 @@
       }
     };
 
-    activeInstance = { cleanup };
+    activeInstance = { cleanup, refresh };
 
     loadThree()
       .then(() => {
         if (disposed) return;
 
-        // Check WebGL availability gracefully
         const testCanvas = document.createElement('canvas');
-        const hasGL = !!(testCanvas.getContext('webgl2') || testCanvas.getContext('webgl'));
-        if (!hasGL) throw new Error('WebGL unsupported');
+        if (!(testCanvas.getContext('webgl2') || testCanvas.getContext('webgl'))) {
+          throw new Error('WebGL unsupported');
+        }
 
         const w = Math.max(stageEl.clientWidth, 280);
-        const h = Math.max(stageEl.clientHeight, 320);
+        const h = Math.max(stageEl.clientHeight, 260);
 
         scene = new THREE.Scene();
 
-        camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 40);
-        camera.position.set(0, 0.12, w < 420 ? 5.65 : 5.05);
+        camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 40);
+        camera.position.set(0, 0.08, w < 440 ? 4.95 : 4.55);
 
         renderer = new THREE.WebGLRenderer({
           antialias: true,
@@ -1649,7 +781,7 @@
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(w, h);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.08;
+        renderer.toneMappingExposure = 1.04;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         stageEl.appendChild(renderer.domElement);
 
@@ -1658,48 +790,60 @@
           if (fallbackEl) fallbackEl.classList.remove('hidden');
         });
 
-        // Textures
-        sharedTextures = {
-          jerseyBump: makeFabricTextures(false, false),
-          fleeceBump: makeFabricTextures(false, true),
-          ribBump: makeFabricTextures(true, false),
-          metalBump: makeBrushedMetalBump(),
-          shadowTex: makeShadowDiscTexture()
-        };
+        // Gallery Lighting Rig
+        hemiLight = new THREE.HemisphereLight('#FFFDF9', '#191815', 1.1);
+        keyLight = new THREE.DirectionalLight('#FFFDF9', 1.85);
+        keyLight.position.set(1.6, 2.8, 5.2);
+        rimLight = new THREE.DirectionalLight('#E6D5B8', 1.15);
+        rimLight.position.set(-2.2, 2.2, -3.5);
+        scene.add(hemiLight, keyLight, rimLight);
 
-        // Lights
-        const hemi = new THREE.HemisphereLight('#FFFDF9', '#22201C', 1.15);
-        const key = new THREE.DirectionalLight('#FFF8EC', 2.65);
-        const fill = new THREE.DirectionalLight('#DCE4EE', 1.05);
-        const rim = new THREE.DirectionalLight('#F5E6CC', 1.6);
-        scene.add(hemi, key, fill, rim);
+        // Subtle warm champagne gallery horizon glow disc beneath floating photos
+        const floorTex = makeFloorGlowTexture();
+        floorMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(7.2, 3.6),
+          new THREE.MeshBasicMaterial({
+            map: floorTex,
+            transparent: true,
+            opacity: 0.92,
+            depthWrite: false
+          })
+        );
+        floorMesh.rotation.x = -Math.PI / 2;
+        floorMesh.position.set(0, -1.28, -0.35);
+        scene.add(floorMesh);
 
-        // Soft floating ground contact shadow
-        const floorMat = new THREE.MeshBasicMaterial({
-          map: sharedTextures.shadowTex,
+        // Sparse luxury floating atmospheric dust motes for genuine spatial depth
+        const dustCount = 46;
+        const dustPos = new Float32Array(dustCount * 3);
+        for (let i = 0; i < dustCount; i++) {
+          dustPos[i * 3] = (Math.random() - 0.5) * 9.0;
+          dustPos[i * 3 + 1] = (Math.random() - 0.5) * 3.8;
+          dustPos[i * 3 + 2] = -2.8 + Math.random() * 4.5;
+        }
+        const dustGeo = new THREE.BufferGeometry();
+        dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+        const dustMat = new THREE.PointsMaterial({
+          color: '#E6D5B8',
+          size: 0.026,
           transparent: true,
-          opacity: 0.62,
+          opacity: 0.42,
           depthWrite: false
         });
-        const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.85), floorMat);
-        floor.rotation.x = -Math.PI / 2;
-        floor.position.set(0, -1.32, 0);
-        scene.add(floor);
+        dustPoints = new THREE.Points(dustGeo, dustMat);
+        scene.add(dustPoints);
 
-        rig = { hemi, key, fill, rim, floorMat };
+        cardsGroup = new THREE.Group();
+        scene.add(cardsGroup);
 
-        pivot = new THREE.Group();
-        scene.add(pivot);
-
-        rebuildModel(false);
-        if (loaderEl) loaderEl.classList.add('is-ready');
+        buildCards(photos);
 
         const updateSize = () => {
           if (disposed || !renderer || !camera) return;
           const nw = Math.max(stageEl.clientWidth, 240);
-          const nh = Math.max(stageEl.clientHeight, 260);
+          const nh = Math.max(stageEl.clientHeight, 240);
           camera.aspect = nw / nh;
-          camera.position.z = nw < 420 ? 5.65 : 5.05;
+          camera.position.z = nw < 440 ? 4.95 : (nw < 640 ? 4.75 : 4.55);
           camera.updateProjectionMatrix();
           renderer.setSize(nw, nh);
         };
@@ -1718,50 +862,114 @@
           const dt = Math.min((now - prevTime) / 1000, 0.05);
           prevTime = now;
 
-          // Subtle idle auto-rotation after 2.2s pause (skipped if reduced motion)
-          if (!isDragging && !prefersReduced) {
-            if (Math.abs(velY) > 0.0002) {
-              targetRotY += velY;
-              velY *= Math.pow(0.06, dt);
-            } else if (now - lastInteractTime > 2200) {
-              targetRotY += dt * 0.28;
+          const len = cards.length;
+          if (len > 0) {
+            // Smooth gentle auto-advance every ~5.2s when untouched
+            if (!isDragging && !prefersReduced && now - lastInteract > 5200) {
+              targetScrollPos = Math.round(targetScrollPos) + 1;
+              lastInteract = now;
+              state.activeIndex = wrapIndex(Math.round(targetScrollPos), len);
+              syncActiveUI(rootEl, photos);
+            }
+
+            // Smooth spring-damped interpolation
+            const lerpF = 1 - Math.pow(0.0018, dt);
+            scrollPos += (targetScrollPos - scrollPos) * lerpF;
+            smoothParallaxX += (pointerParallaxX - smoothParallaxX) * (1 - Math.pow(0.01, dt));
+            smoothParallaxY += (pointerParallaxY - smoothParallaxY) * (1 - Math.pow(0.01, dt));
+
+            const floatBase = prefersReduced ? 0 : Math.sin(now * 0.00125) * 0.04;
+            const isMobile = stageEl.clientWidth < 500;
+            const spread = isMobile ? 1.52 : 1.92;
+
+            cards.forEach((c) => {
+              const rawOffset = shortestDelta(wrapIndex(scrollPos, len), c.index, len);
+              const absO = Math.abs(rawOffset);
+
+              let tx = 0, ty = floatBase, tz = 0;
+              let rx = 0, ry = 0, rz = 0;
+              let sc = 1;
+              let brightness = 1;
+
+              if (state.layout === 'arc') {
+                // Dramatic curved luxury lookbook gallery arc
+                tx = rawOffset * spread;
+                tz = 0.35 - absO * absO * 0.62;
+                ty = floatBase - absO * 0.04 + (prefersReduced ? 0 : Math.sin(now * 0.001 + c.index) * 0.025);
+                ry = Math.max(-0.82, Math.min(0.82, -rawOffset * 0.42));
+                rz = -rawOffset * 0.025;
+                sc = Math.max(0.68, 1.04 - absO * 0.14);
+                brightness = state.mood === 'dramatic'
+                  ? Math.max(0.28, 1.04 - absO * 0.40)
+                  : Math.max(0.45, 1.02 - absO * 0.25);
+              } else if (state.layout === 'carousel') {
+                // Full 360° circular fashion runway ring
+                const angle = (rawOffset / len) * Math.PI * 2;
+                const radius = isMobile ? 1.95 : 2.38;
+                tx = Math.sin(angle) * radius;
+                tz = Math.cos(angle) * radius - radius + 0.55;
+                ty = floatBase + Math.cos(angle) * 0.06;
+                ry = angle * 0.92;
+                sc = 0.80 + (Math.cos(angle) * 0.5 + 0.5) * 0.22;
+                brightness = state.mood === 'dramatic'
+                  ? 0.26 + (Math.cos(angle) * 0.5 + 0.5) * 0.78
+                  : 0.48 + (Math.cos(angle) * 0.5 + 0.5) * 0.54;
+              } else {
+                // Depth Stack: layered editorial Z-axis cover-flow prints
+                if (rawOffset >= -0.05) {
+                  tx = rawOffset * (isMobile ? 0.58 : 0.78);
+                  tz = 0.45 - rawOffset * 1.15;
+                  ty = floatBase + rawOffset * 0.08;
+                  ry = -Math.min(0.42, Math.max(0, rawOffset * 0.18));
+                  rz = -rawOffset * 0.04;
+                  sc = Math.max(0.66, 1.02 - rawOffset * 0.11);
+                  brightness = Math.max(0.32, 1.02 - rawOffset * 0.26);
+                } else {
+                  // Previous card gracefully glides out to left foreground
+                  tx = rawOffset * (isMobile ? 1.65 : 2.05);
+                  tz = 0.55 + rawOffset * 0.45;
+                  ry = Math.min(0.55, -rawOffset * 0.28);
+                  sc = Math.max(0.75, 1.02 + rawOffset * 0.08);
+                  brightness = Math.max(0.18, 1.0 + rawOffset * 0.65);
+                }
+              }
+
+              // Add subtle interactive mouse parallax tilt
+              if (absO < 0.75) {
+                ry += smoothParallaxX * 0.14 * (1 - absO);
+                rx += -smoothParallaxY * 0.09 * (1 - absO);
+              }
+
+              const cLerp = 1 - Math.pow(0.002, dt);
+              c.group.position.x += (tx - c.group.position.x) * cLerp;
+              c.group.position.y += (ty - c.group.position.y) * cLerp;
+              c.group.position.z += (tz - c.group.position.z) * cLerp;
+              c.group.rotation.x += (rx - c.group.rotation.x) * cLerp;
+              c.group.rotation.y += (ry - c.group.rotation.y) * cLerp;
+              c.group.rotation.z += (rz - c.group.rotation.z) * cLerp;
+
+              const cs = c.group.scale.x + (sc - c.group.scale.x) * cLerp;
+              c.group.scale.set(cs, cs, cs);
+
+              const curB = c.frontMat.color.r;
+              const nextB = curB + (brightness - curB) * cLerp;
+              c.frontMat.color.setRGB(nextB, nextB, nextB);
+
+              // Ensure smooth fade on extreme depth stack cards
+              const vis = state.layout === 'stack' && rawOffset < -1.25 ? 0 : 1;
+              c.frontMat.opacity += (vis - c.frontMat.opacity) * cLerp;
+            });
+
+            // Subtle camera parallax sway
+            if (!prefersReduced) {
+              camera.position.x += (smoothParallaxX * 0.22 - camera.position.x) * (1 - Math.pow(0.02, dt));
+              camera.position.y += ((0.08 - smoothParallaxY * 0.12) - camera.position.y) * (1 - Math.pow(0.02, dt));
+              camera.lookAt(0, 0.02, 0);
             }
           }
 
-          // Smooth damping
-          const lerpAmt = 1 - Math.pow(0.001, dt);
-          rotY += (targetRotY - rotY) * lerpAmt;
-          rotX += (targetRotX - rotX) * lerpAmt;
-          pivot.rotation.y = rotY;
-          pivot.rotation.x = rotX;
-
-          // Gentle floating levitation breathing
-          if (!prefersReduced) {
-            pivot.position.y = Math.sin(now * 0.0014) * 0.045;
-          }
-
-          // Smooth scale-in on model switch
-          if (modelSwapAnim < 1) {
-            modelSwapAnim = Math.min(1, modelSwapAnim + dt * 3.8);
-            const easeOut = 1 - Math.pow(1 - modelSwapAnim, 3);
-            const s = 0.88 + easeOut * 0.12;
-            pivot.scale.set(s, s, s);
-          }
-
-          // Graceful diagonal precession for emblem orbital rings (keeps S unobstructed)
-          if (currentMesh && state.model === 'emblem' && !prefersReduced) {
-            const t = now * 0.001;
-            currentMesh.traverse(child => {
-              if (child.userData.spinRole === 'orbitA') {
-                child.rotation.x = Math.PI * 0.42 + Math.sin(t * 0.65) * 0.08;
-                child.rotation.y = Math.PI * 0.08 + Math.cos(t * 0.48) * 0.14;
-                child.rotation.z = Math.PI * 0.06 + t * 0.18;
-              } else if (child.userData.spinRole === 'orbitB') {
-                child.rotation.x = -Math.PI * 0.39 + Math.cos(t * 0.52) * 0.09;
-                child.rotation.y = Math.PI * 0.14 + Math.sin(t * 0.42) * 0.16;
-                child.rotation.z = -Math.PI * 0.05 - t * 0.14;
-              }
-            });
+          if (dustPoints && !prefersReduced) {
+            dustPoints.rotation.y = now * 0.000045;
           }
 
           renderer.render(scene, camera);
@@ -1783,12 +991,16 @@
     }
   }
 
-  // ---------- Smooth 3D Tilt Hover Effect for Product Cards ----------
+  function refreshPhotos() {
+    if (activeInstance) activeInstance.refresh();
+  }
+
+  // ---------- Smooth 3D Tilt Hover Effect for Product & Category Cards ----------
   function initProductCardTilt() {
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 
-    document.querySelectorAll('.product-card').forEach(card => {
+    document.querySelectorAll('.product-card, .cat-tilt-card').forEach(card => {
       if (card.dataset.tiltBound === '1') return;
       card.dataset.tiltBound = '1';
 
@@ -1829,7 +1041,7 @@
         if (!rect.width || !rect.height) return;
         const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-        const maxDeg = 6.5;
+        const maxDeg = card.classList.contains('cat-tilt-card') ? 5.5 : 6.5;
         targetRy = (px - 0.5) * 2 * maxDeg;
         targetRx = (0.5 - py) * 2 * maxDeg;
         surface.style.setProperty('--tilt-glare-x', `${(px * 100).toFixed(1)}%`);
@@ -1852,6 +1064,8 @@
   window.ShyamShowcase3D = {
     mount,
     unmount,
+    refreshPhotos,
+    setPhotoProvider: (fn) => { photoProvider = fn; },
     initProductCardTilt,
     getState: () => ({ ...state })
   };
