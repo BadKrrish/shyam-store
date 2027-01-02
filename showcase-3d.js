@@ -252,9 +252,10 @@
     c.width = size;
     c.height = size;
     const ctx = c.getContext('2d');
-    const grad = ctx.createRadialGradient(size / 2, size / 2, 20, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, 'rgba(230,223,213,0.14)');
-    grad.addColorStop(0.42, 'rgba(201,179,140,0.06)');
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 16, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(244,244,242,0.22)');
+    grad.addColorStop(0.36, 'rgba(230,223,213,0.09)');
+    grad.addColorStop(0.68, 'rgba(201,179,140,0.03)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
@@ -297,13 +298,22 @@
     const priceEl = rootEl.querySelector('#hero-3d-price');
     const countEl = rootEl.querySelector('#hero-3d-count');
     const openBtn = rootEl.querySelector('#hero-3d-open-product');
+    const addBtn = rootEl.querySelector('#hero-3d-add-bag');
+    const sizeEl = rootEl.querySelector('#hero-3d-size');
+    const colorEl = rootEl.querySelector('#hero-3d-color');
+    const swatchEl = rootEl.querySelector('#hero-3d-swatch-dot');
 
     if (active) {
       if (titleEl) titleEl.textContent = active.name;
-      if (metaEl) metaEl.textContent = active.category || 'Collection 04';
+      if (metaEl) metaEl.textContent = (active.category || 'Collection 04').toUpperCase();
       if (priceEl) priceEl.textContent = formatINR(active.price);
-      if (countEl) countEl.textContent = `${wrapIndex(state.activeIndex, total) + 1} / ${total}`;
+      if (countEl) countEl.textContent = `${String(wrapIndex(state.activeIndex, total) + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
       if (openBtn) openBtn.dataset.openProduct = active.id;
+      if (addBtn) addBtn.dataset.quickAdd = active.id;
+      if (sizeEl) sizeEl.textContent = (Array.isArray(active.sizes) && active.sizes[0]) || 'M';
+      const firstCol = Array.isArray(active.colors) && active.colors[0];
+      if (colorEl) colorEl.textContent = firstCol ? firstCol.name : 'Archive Tone';
+      if (swatchEl) swatchEl.style.background = firstCol ? firstCol.hex : '#181816';
     }
 
     // Highlight active photo thumbnail button
@@ -590,11 +600,21 @@
         return;
       }
       if (e.target.closest('#hero-3d-prev')) {
-        selectIndex(state.activeIndex - 1);
+        const len = cards.length || photos.length;
+        if (!len) return;
+        targetScrollPos = Math.round(targetScrollPos) - 1;
+        state.activeIndex = wrapIndex(Math.round(targetScrollPos), len);
+        lastInteract = performance.now();
+        syncActiveUI(rootEl, photos);
         return;
       }
       if (e.target.closest('#hero-3d-next')) {
-        selectIndex(state.activeIndex + 1);
+        const len = cards.length || photos.length;
+        if (!len) return;
+        targetScrollPos = Math.round(targetScrollPos) + 1;
+        state.activeIndex = wrapIndex(Math.round(targetScrollPos), len);
+        lastInteract = performance.now();
+        syncActiveUI(rootEl, photos);
         return;
       }
     }
@@ -1000,7 +1020,7 @@
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 
-    document.querySelectorAll('.product-card, .cat-tilt-card').forEach(card => {
+    document.querySelectorAll('.product-card, .cat-tilt-card, .hero-3d-tilt').forEach(card => {
       if (card.dataset.tiltBound === '1') return;
       card.dataset.tiltBound = '1';
 

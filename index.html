@@ -15,7 +15,7 @@
   <script src="/showcase-3d.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script>
     tailwind.config = {
       theme: {
@@ -28,10 +28,14 @@
             sand: '#E6DFD5',
             stone: '#6E6A63',
             accent: '#8B7355',
+            concrete: '#EAEAE8',
+            void: '#050505',
           },
           fontFamily: {
             serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
             sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['"Space Grotesk"', 'Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
           },
           letterSpacing: {
             brand: '0.32em',
@@ -374,6 +378,83 @@
       mix-blend-mode: soft-light;
     }
 
+    /* --- Brutalist Editorial × Pitch-Black 3D Stage System --- */
+    .brutal-concrete {
+      background-color: #EAEAE8;
+      background-image:
+        radial-gradient(ellipse 80% 60% at 76% 44%, rgba(255,255,255,0.68) 0%, rgba(234,234,232,0) 65%),
+        radial-gradient(ellipse 70% 50% at 15% 88%, rgba(15,15,14,0.06) 0%, rgba(234,234,232,0) 60%);
+    }
+    .brutal-masthead {
+      font-family: 'Space Grotesk', Inter, system-ui, sans-serif;
+      font-weight: 700;
+      letter-spacing: -0.055em;
+      line-height: 0.9;
+      font-size: clamp(2.15rem, 8.6vw, 7.6rem);
+      color: #090909;
+      white-space: nowrap;
+    }
+    .brutal-section-title {
+      font-family: 'Space Grotesk', Inter, system-ui, sans-serif;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 0.94;
+    }
+    .brutal-pill-link {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      transition: color 0.22s ease, opacity 0.22s ease, background-color 0.22s ease;
+    }
+    .brutal-stage-bg {
+      background-color: #050505;
+      background-image:
+        radial-gradient(ellipse 52% 48% at 46% 52%, rgba(255,255,255,0.075) 0%, rgba(255,255,255,0.015) 45%, rgba(5,5,5,0) 76%),
+        radial-gradient(ellipse 65% 24% at 46% 96%, rgba(230,223,213,0.12) 0%, rgba(5,5,5,0) 72%);
+    }
+    .vail-glass-hud {
+      background: linear-gradient(155deg, rgba(22, 22, 21, 0.78) 0%, rgba(8, 8, 8, 0.84) 100%);
+      border: 1px solid rgba(250, 248, 245, 0.14);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 28px 60px -24px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .brutal-spec-box {
+      background: rgba(10, 10, 10, 0.76);
+      border: 1px solid rgba(250, 248, 245, 0.16);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .brutal-outline-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      border: 1px solid #090909;
+      border-radius: 9999px;
+      padding: 0.55rem 1.35rem;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      transition: background-color 0.25s ease, color 0.25s ease, transform 0.25s var(--ease-luxury);
+    }
+    .brutal-outline-pill:hover {
+      background-color: #090909;
+      color: #FAF8F5;
+      transform: translateY(-1px);
+    }
+    .hero-float-shadow {
+      box-shadow: 0 38px 65px -24px rgba(9, 9, 9, 0.45);
+    }
+    @keyframes floatSubtle {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+    .hero-gentle-float {
+      animation: floatSubtle 7s ease-in-out infinite;
+    }
+
     /* Respect reduced motion accessibility */
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -384,6 +465,7 @@
       #brand-preloader { display: none; }
       .product-tilt-surface { transform: none !important; }
       .product-tilt-glare { display: none; }
+      .hero-gentle-float { animation: none; }
     }
   </style>
 </head>
@@ -1072,119 +1154,273 @@
         { name: 'Shirts', img: IMGS.prodBlackTee },
         { name: 'Accessories', img: IMGS.prodOffGridJacket }
       ];
+      const firstProd = db.products[0] || { id: '', name: '', category: '', price: 0, sizes: ['M'], colors: [{ name: 'Archive', hex: '#181816' }] };
+      const firstSize = (Array.isArray(firstProd.sizes) && firstProd.sizes[0]) || 'M';
+      const firstColor = (Array.isArray(firstProd.colors) && firstProd.colors[0]) || { name: 'Archive', hex: '#181816' };
       return `
         <div class="fade-view">
-          <!-- Hero with Interactive 3D Real-Photo Lookbook -->
-          <section class="relative lg:min-h-[calc(100svh-96px)] flex items-center overflow-hidden bg-obsidian">
-            <img src="${getBanner('hero')}" alt="SHYAM Fashion Campaign" class="hero-motion-img absolute inset-0 w-full h-full object-cover object-[50%_40%] opacity-15 pointer-events-none" />
-            <div class="absolute inset-0 hero-3d-scrim pointer-events-none"></div>
-            <div class="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-5 pb-6 sm:py-8 lg:py-5">
-              <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-7 items-center">
-                <!-- Left: Editorial Copy & CTAs (Preserved) -->
-                <div class="lg:col-span-4 hero-stagger text-left">
-                  <p class="text-[10px] sm:text-[11px] tracking-brand uppercase text-sand mb-2 sm:mb-3">Collection 04 · 2026–27</p>
-                  <h1 class="font-sans text-3xl sm:text-5xl xl:text-6xl font-semibold text-ivory leading-[1.02] tracking-tight mb-2 sm:mb-3.5">
-                    WEAR YOUR<br />IDENTITY.
-                  </h1>
-                  <p class="text-xs sm:text-base text-ivory/80 font-light max-w-sm mb-4 sm:mb-6">
-                    Redefine your style. Explore our real lookbook in 3D.
+          <!-- ACT 1: Brutalist Editorial Masthead (Concrete Ash · IRON.THEORY inspired) -->
+          <section class="brutal-concrete relative overflow-hidden border-b border-obsidian/15">
+            <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-5 sm:pt-7 pb-8 sm:pb-10 lg:pb-12">
+              <!-- Massive Tight-Tracked Masthead -->
+              <div class="flex flex-col">
+                <h1 class="brutal-masthead select-none">
+                  SHYAM<span class="opacity-35">.</span>IDENTITY
+                </h1>
+
+                <!-- Bracket Metadata & Live Filter Rail -->
+                <div class="mt-3 sm:mt-4 pb-4 border-b border-obsidian/15 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+                  <div class="flex flex-wrap items-center gap-x-4 sm:gap-x-6 gap-y-1.5">
+                    <button type="button" data-nav="shop" data-cat="All" class="brutal-pill-link font-semibold text-obsidian hover:text-accent">[ ALL ]</button>
+                    <button type="button" data-nav="shop" data-cat="New Arrivals" class="brutal-pill-link text-obsidian/70 hover:text-obsidian">DROP 04 // LIVE</button>
+                    <button type="button" data-nav="shop" data-cat="Oversized T-Shirts" class="brutal-pill-link text-obsidian/70 hover:text-obsidian">TOPS</button>
+                    <button type="button" data-nav="shop" data-cat="Hoodies & Sweatshirts" class="brutal-pill-link text-obsidian/70 hover:text-obsidian">FLEECE</button>
+                    <button type="button" data-nav="shop" data-cat="Jackets" class="brutal-pill-link text-obsidian/70 hover:text-obsidian">OUTERWEAR</button>
+                  </div>
+                  <span class="brutal-pill-link text-obsidian/55 hidden sm:inline">INDIA // 2026–27</span>
+                </div>
+              </div>
+
+              <!-- Split Editorial Intro + Floating Real Campaign Look -->
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6 items-center pt-7 sm:pt-9 lg:pt-8">
+                <div class="lg:col-span-5 flex flex-col items-start">
+                  <p class="font-display text-xl sm:text-2xl lg:text-[26px] font-bold uppercase leading-[1.08] tracking-tight text-obsidian mb-3">
+                    Shyam is a streetwear<br />and identity label<br />built in India.
                   </p>
-                  <div class="flex flex-wrap gap-2.5 sm:gap-3">
-                    <button type="button" data-nav="shop" data-cat="All" class="bg-ivory text-obsidian px-6 sm:px-7 py-2.5 sm:py-3 text-[10.5px] sm:text-[11px] tracking-label uppercase font-semibold hover:bg-sand transition-colors">
-                      Shop Now
+                  <p class="text-xs sm:text-sm text-obsidian/65 max-w-sm leading-relaxed mb-6">
+                    Not just clothing. Minimal silhouettes, heavyweight drops, and real editorial looks presented inside an interactive 3D space.
+                  </p>
+                  <div class="flex flex-wrap items-center gap-3">
+                    <button type="button" data-nav="shop" data-cat="All" class="brutal-outline-pill bg-obsidian text-ivory hover:bg-transparent hover:text-obsidian">
+                      SHO_P
                     </button>
-                    <button type="button" data-nav="shop" data-cat="New Arrivals" class="border border-ivory/65 text-ivory px-5 sm:px-6 py-2.5 sm:py-3 text-[10.5px] sm:text-[11px] tracking-label uppercase font-medium hover:bg-ivory/15 transition-colors">
-                      New Arrivals
-                    </button>
+                    <a href="#stage-3d" class="brutal-outline-pill text-obsidian">
+                      3D STAGE
+                      <i data-lucide="arrow-down-right" class="w-3.5 h-3.5"></i>
+                    </a>
+                  </div>
+
+                  <!-- Compact Spec Pills -->
+                  <div class="grid grid-cols-2 gap-3 mt-7 w-full max-w-sm">
+                    <div class="brutal-spec-box p-3 text-ivory">
+                      <p class="font-mono text-[9px] tracking-[0.14em] uppercase text-sand/80 mb-1">[ DROP_04 ]</p>
+                      <p class="text-[11px] font-medium leading-snug">Heavyweight limited runs. No restocks.</p>
+                    </div>
+                    <div class="brutal-spec-box p-3 text-ivory">
+                      <p class="font-mono text-[9px] tracking-[0.14em] uppercase text-sand/80 mb-1">[ ACCESS ]</p>
+                      <p class="text-[11px] font-medium leading-snug">Use <span class="text-sand font-semibold">SHYAM15</span> · COD &amp; UPI ready.</p>
+                    </div>
                   </div>
                 </div>
 
-                <!-- Right: Interactive Three.js 3D Real-Photo Gallery -->
-                <div id="hero-3d-showcase" class="lg:col-span-8 flex flex-col scroll-mt-20">
-                  <div class="relative w-full h-[275px] sm:h-[360px] lg:h-[390px] xl:h-[445px]">
-                    <!-- Top-left minimal label -->
-                    <div class="pointer-events-none absolute top-1 left-1 sm:top-2 sm:left-2 z-20 flex items-center gap-2">
-                      <span class="text-[9.5px] sm:text-[10px] tracking-label uppercase text-sand/90 font-medium">3D Lookbook</span>
-                      <span id="hero-3d-count" class="text-[9.5px] sm:text-[10px] text-ivory/55 tracking-widest">1 / ${db.products.length}</span>
+                <!-- Right: Floating Real Hero Campaign Model Photo with 3D Hover Tilt -->
+                <div class="lg:col-span-7 flex justify-center lg:justify-end">
+                  <button type="button" onclick="document.getElementById('stage-3d')?.scrollIntoView({behavior:'smooth'})"
+                    class="hero-3d-tilt group relative w-full max-w-[440px] lg:max-w-[490px] text-left cursor-pointer">
+                    <div class="product-tilt-surface relative aspect-[4/5] sm:aspect-[5/5] lg:aspect-[4/4.2] overflow-hidden bg-obsidian hero-float-shadow hero-gentle-float">
+                      <img src="${getBanner('hero')}" alt="SHYAM Drop 04 Campaign" class="w-full h-full object-cover object-[50%_22%] transition-transform duration-700 group-hover:scale-105" />
+                      <div class="product-tilt-glare" aria-hidden="true"></div>
+                      <div class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-obsidian/80 via-obsidian/20 to-transparent pointer-events-none"></div>
+                      <div class="absolute bottom-4 left-4 right-4 flex items-end justify-between text-ivory">
+                        <div>
+                          <p class="font-mono text-[9.5px] tracking-[0.16em] uppercase text-sand/90">[ CAMPAIGN_04 ]</p>
+                          <p class="font-display text-lg sm:text-xl font-bold tracking-tight">WEAR YOUR IDENTITY</p>
+                        </div>
+                        <span class="font-mono text-[9.5px] tracking-[0.14em] uppercase px-2.5 py-1 border border-ivory/40 bg-obsidian/55 backdrop-blur-sm">ENTER 3D →</span>
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ACT 2: Pitch-Black Interactive 3D Stage + Frosted-Glass Quick-Buy HUD (VAIL inspired) -->
+          <section id="stage-3d" class="brutal-stage-bg relative text-ivory overflow-hidden border-b border-ivory/10 scroll-mt-16">
+            <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10 lg:py-12">
+              <!-- Top HUD Rail -->
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-ivory/10 mb-5">
+                <div class="flex items-center gap-3">
+                  <span class="font-mono text-[10px] tracking-[0.16em] uppercase text-sand">HOME / DROP 04 / 3D STAGE</span>
+                </div>
+                <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-ivory/55">INTERACTIVE REAL-PHOTO EXPERIENCE</span>
+              </div>
+
+              <!-- Main 3D Stage + Floating Glass Quick-Buy HUD -->
+              <div id="hero-3d-showcase" class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center">
+                <!-- Left/Center: Pitch-Black Three.js 3D Real-Photo Stage -->
+                <div class="lg:col-span-8 flex flex-col">
+                  <div class="relative w-full h-[300px] sm:h-[390px] lg:h-[445px] xl:h-[480px]">
+                    <!-- Counter -->
+                    <div class="pointer-events-none absolute top-2 left-2 z-20 flex items-center gap-2">
+                      <span class="font-mono text-[10px] tracking-[0.16em] uppercase text-sand/90">[ 3D_LOOK ]</span>
+                      <span id="hero-3d-count" class="font-mono text-[10px] text-ivory/60 tracking-widest">01 / ${String(db.products.length).padStart(2, '0')}</span>
                     </div>
 
-                    <!-- Prev / Next arrow buttons -->
+                    <!-- Prev / Next -->
                     <button id="hero-3d-prev" type="button" aria-label="Previous look"
-                      class="absolute left-1 sm:left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-ivory/20 bg-obsidian/60 text-ivory/85 hover:text-ivory hover:border-ivory/60 flex items-center justify-center transition-colors backdrop-blur-sm">
+                      class="absolute left-1 sm:left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-ivory/20 bg-void/70 text-ivory/85 hover:text-ivory hover:border-ivory/65 flex items-center justify-center transition-colors backdrop-blur-sm">
                       <i data-lucide="chevron-left" class="w-4 h-4"></i>
                     </button>
                     <button id="hero-3d-next" type="button" aria-label="Next look"
-                      class="absolute right-1 sm:right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-ivory/20 bg-obsidian/60 text-ivory/85 hover:text-ivory hover:border-ivory/60 flex items-center justify-center transition-colors backdrop-blur-sm">
+                      class="absolute right-1 sm:right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-ivory/20 bg-void/70 text-ivory/85 hover:text-ivory hover:border-ivory/65 flex items-center justify-center transition-colors backdrop-blur-sm">
                       <i data-lucide="chevron-right" class="w-4 h-4"></i>
                     </button>
 
-                    <!-- Interactive Canvas Stage (touch-action: pan-y keeps vertical phone scroll smooth) -->
-                    <div id="hero-3d-stage" class="relative w-full h-full" role="region" aria-label="Interactive 3D photo gallery of SHYAM models. Swipe sideways to explore or tap a photo to open the product.">
+                    <!-- WebGL Canvas Stage (touch-action: pan-y preserves easy phone scroll) -->
+                    <div id="hero-3d-stage" class="relative w-full h-full" role="region" aria-label="Interactive 3D gallery of SHYAM real model photos. Drag or swipe sideways to rotate.">
                       <div id="hero-3d-loader" class="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
                         <div class="luxury-spinner"></div>
-                        <span class="text-[10px] tracking-label uppercase text-sand/75">Loading 3D Lookbook</span>
+                        <span class="font-mono text-[10px] tracking-[0.16em] uppercase text-sand/75">INITIALIZING 3D STAGE</span>
                       </div>
-                      <img id="hero-3d-fallback" src="${db.products[0]?.img || getBanner('hero')}" alt="SHYAM Collection" class="hidden w-full h-full object-cover object-top opacity-90" />
+                      <img id="hero-3d-fallback" src="${firstProd.img || getBanner('hero')}" alt="SHYAM Collection" class="hidden w-full h-full object-cover object-top opacity-90" />
                     </div>
 
-                    <!-- Subtle swipe hint -->
-                    <div id="hero-3d-hint" class="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-obsidian/70 border border-ivory/15 text-[9px] sm:text-[9.5px] tracking-label uppercase text-ivory/75 backdrop-blur-sm whitespace-nowrap">
+                    <!-- Swipe hint -->
+                    <div id="hero-3d-hint" class="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1 rounded-full bg-void/75 border border-ivory/15 font-mono text-[9px] sm:text-[9.5px] tracking-[0.14em] uppercase text-ivory/75 backdrop-blur-sm whitespace-nowrap">
                       <i data-lucide="move-horizontal" class="w-3 h-3 text-sand"></i>
-                      <span class="hidden sm:inline">Drag or click a photo</span>
-                      <span class="sm:hidden">Swipe sideways</span>
+                      <span class="hidden sm:inline">DRAG OR CLICK A PHOTO</span>
+                      <span class="sm:hidden">SWIPE SIDEWAYS</span>
                     </div>
                   </div>
 
-                  <!-- Docked Active Piece + Photo Thumbnails + 3D View Controls -->
-                  <div class="hero-3d-panel mt-1.5 sm:mt-2 p-2.5 sm:p-3 flex flex-col gap-2 sm:gap-2.5">
-                    <!-- Row 1: Active Real Photo Details & Open Product Button -->
-                    <div class="flex items-center justify-between gap-2.5">
-                      <div class="min-w-0">
-                        <p id="hero-3d-title" class="text-xs sm:text-sm font-medium text-ivory truncate">${db.products[0]?.name || ''}</p>
-                        <p class="text-[10px] text-sand/80 flex items-center gap-1.5">
-                          <span id="hero-3d-meta">${db.products[0]?.category || ''}</span>
-                          <span class="text-ivory/30">·</span>
-                          <span id="hero-3d-price" class="font-semibold text-ivory">${inr(db.products[0]?.price || 0)}</span>
-                        </p>
+                  <!-- Real Photo Thumbnail Selector + 3D Layout/Mood Bar -->
+                  <div class="mt-3 pt-3 border-t border-ivory/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    <div id="hero-3d-thumbs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" role="group" aria-label="Choose model photo"></div>
+
+                    <div class="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
+                      <div class="flex items-center gap-1 shrink-0" role="group" aria-label="3D view style">
+                        <button type="button" data-3d-layout="arc" aria-pressed="true" class="ctrl-3d-btn is-active font-mono px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-[0.1em] uppercase font-medium">Arc</button>
+                        <button type="button" data-3d-layout="carousel" aria-pressed="false" class="ctrl-3d-btn font-mono px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-[0.1em] uppercase font-medium">Carousel</button>
+                        <button type="button" data-3d-layout="stack" aria-pressed="false" class="ctrl-3d-btn font-mono px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-[0.1em] uppercase font-medium">Stack</button>
                       </div>
-                      <button id="hero-3d-open-product" type="button" data-open-product="${db.products[0]?.id || ''}"
-                        class="shrink-0 bg-ivory text-obsidian px-3.5 py-1.5 sm:px-4 sm:py-2 text-[9.5px] sm:text-[10px] tracking-label uppercase font-semibold hover:bg-sand transition-colors whitespace-nowrap">
-                        View Piece
-                      </button>
-                    </div>
-
-                    <!-- Row 2: Real Photo Thumbnail Strip + Layout & Mood Switchers -->
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-ivory/10">
-                      <div id="hero-3d-thumbs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" role="group" aria-label="Choose model photo"></div>
-
-                      <div class="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
-                        <div class="flex items-center gap-1 shrink-0" role="group" aria-label="3D view style">
-                          <button type="button" data-3d-layout="arc" aria-pressed="true" class="ctrl-3d-btn is-active px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Arc</button>
-                          <button type="button" data-3d-layout="carousel" aria-pressed="false" class="ctrl-3d-btn px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Carousel</button>
-                          <button type="button" data-3d-layout="stack" aria-pressed="false" class="ctrl-3d-btn px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Stack</button>
-                        </div>
-                        <span class="hidden sm:block h-4 w-px bg-ivory/15 shrink-0"></span>
-                        <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Photo mood">
-                          <button type="button" data-3d-mood="gallery" aria-pressed="true" class="ctrl-3d-btn is-active px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Gallery</button>
-                          <button type="button" data-3d-mood="dramatic" aria-pressed="false" class="ctrl-3d-btn px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">Dramatic</button>
-                          <button type="button" data-3d-mood="mono" aria-pressed="false" class="ctrl-3d-btn px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-label uppercase font-medium">B&amp;W</button>
-                        </div>
+                      <span class="hidden sm:block h-4 w-px bg-ivory/15 shrink-0"></span>
+                      <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Photo mood">
+                        <button type="button" data-3d-mood="gallery" aria-pressed="true" class="ctrl-3d-btn is-active font-mono px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-[0.1em] uppercase font-medium">Gallery</button>
+                        <button type="button" data-3d-mood="dramatic" aria-pressed="false" class="ctrl-3d-btn font-mono px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-[0.1em] uppercase font-medium">Dramatic</button>
+                        <button type="button" data-3d-mood="mono" aria-pressed="false" class="ctrl-3d-btn font-mono px-2 sm:px-2.5 py-1 text-[9px] sm:text-[9.5px] tracking-[0.1em] uppercase font-medium">B&amp;W</button>
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                <!-- Right: Frosted-Glass Floating Quick-Buy HUD (VAIL photo-3 inspired) -->
+                <aside class="lg:col-span-4 vail-glass-hud p-5 sm:p-6 flex flex-col gap-4">
+                  <div class="flex items-center justify-between gap-2 pb-3 border-b border-ivory/10">
+                    <span class="font-mono text-[10px] tracking-[0.16em] uppercase text-sand">DROP #04 // ACTIVE</span>
+                    <span id="hero-3d-meta" class="font-mono text-[9.5px] tracking-[0.12em] uppercase text-ivory/60 truncate">${(firstProd.category || 'ARCHIVE').toUpperCase()}</span>
+                  </div>
+
+                  <div>
+                    <h2 id="hero-3d-title" class="font-display text-2xl sm:text-[26px] font-bold uppercase tracking-tight leading-[1.06] text-ivory mb-2">${firstProd.name}</h2>
+                    <p id="hero-3d-price" class="font-mono text-xl font-medium text-ivory">${inr(firstProd.price)}</p>
+                  </div>
+
+                  <div class="flex items-center gap-4 pt-1">
+                    <div>
+                      <p class="font-mono text-[9px] tracking-[0.14em] uppercase text-ivory/50 mb-1">SIZE</p>
+                      <span id="hero-3d-size" class="inline-flex items-center justify-center min-w-[34px] h-8 px-2.5 bg-ivory text-void font-mono text-xs font-semibold">${firstSize}</span>
+                    </div>
+                    <div>
+                      <p class="font-mono text-[9px] tracking-[0.14em] uppercase text-ivory/50 mb-1">FINISH</p>
+                      <div class="flex items-center gap-2 h-8 px-2.5 border border-ivory/20 bg-void/50">
+                        <span id="hero-3d-swatch-dot" class="w-3 h-3 rounded-full border border-ivory/35 shrink-0" style="background:${firstColor.hex}"></span>
+                        <span id="hero-3d-color" class="font-mono text-[10px] uppercase tracking-wider text-ivory/85 truncate max-w-[140px]">${firstColor.name}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <ul class="font-mono text-[10px] leading-[1.7] tracking-[0.06em] uppercase text-ivory/68 space-y-0.5 py-2.5 border-y border-ivory/10">
+                    <li>· REAL MODEL &amp; GARMENT PHOTOGRAPHY</li>
+                    <li>· HEAVYWEIGHT LIMITED DROP 04</li>
+                    <li>· FREE EXPRESS SHIPPING ₹2,999+</li>
+                    <li>· RAZORPAY UPI / CARDS &amp; COD INDIA</li>
+                  </ul>
+
+                  <div class="flex flex-col gap-2.5">
+                    <button id="hero-3d-add-bag" type="button" data-quick-add="${firstProd.id}"
+                      class="btn-add-anim w-full bg-ivory text-void py-3 font-mono text-[11px] tracking-[0.16em] uppercase font-semibold hover:bg-sand transition-colors">
+                      Add to Bag
+                    </button>
+                    <button id="hero-3d-open-product" type="button" data-open-product="${firstProd.id}"
+                      class="w-full border border-ivory/25 text-ivory/90 py-2.5 font-mono text-[10.5px] tracking-[0.16em] uppercase hover:bg-ivory/10 hover:border-ivory/55 transition-colors">
+                      View Full Details →
+                    </button>
+                  </div>
+                </aside>
+              </div>
+            </div>
+          </section>
+
+          <!-- ACT 3: Brutalist Lookbook Product Grid (New Arrivals · IRON.THEORY inspired) -->
+          <section class="brutal-concrete border-b border-obsidian/15 py-14 sm:py-18">
+            <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+              <div class="flex flex-wrap items-end justify-between gap-3 mb-9 pb-4 border-b border-obsidian/15">
+                <div>
+                  <p class="font-mono text-[10px] tracking-[0.16em] uppercase text-obsidian/55 mb-1.5">[ DROP 04 — CITY ARMOR ]</p>
+                  <h2 class="reveal-text brutal-section-title text-3xl sm:text-5xl uppercase text-obsidian">New Arrivals</h2>
+                </div>
+                <button type="button" data-nav="shop" data-cat="New Arrivals" class="brutal-outline-pill text-obsidian">VIEW_COLLECTION</button>
+              </div>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-10">
+                ${newArrivals.map(productCardHTML).join('')}
+              </div>
+            </div>
+          </section>
+
+          <!-- ACT 4: Horizontal Drop Cadence Rail + Brutalist Manifesto (photo-4 inspired) -->
+          <section class="bg-void text-ivory border-b border-ivory/10">
+            <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-4 border-b border-ivory/12 overflow-x-auto no-scrollbar">
+              <div class="flex items-center justify-between gap-8 min-w-max font-mono text-[10px] tracking-[0.14em] uppercase">
+                <span class="text-ivory">[ W01 · UNLOCKED ]</span>
+                <span class="text-ivory/30">✦</span>
+                <span class="text-sand">[ W02 · DROP 04 LIVE ]</span>
+                <span class="text-ivory/30">✦</span>
+                <span class="text-ivory/55">[ W03 · ARCHIVE ]</span>
+                <span class="text-ivory/30">✦</span>
+                <span class="text-ivory/55">[ W04 · INCOMING ]</span>
+              </div>
+            </div>
+
+            <div class="relative overflow-hidden min-h-[420px] sm:min-h-[480px] flex items-center">
+              <img src="${getBanner('promo')}" alt="SHYAM Manifesto Campaign" class="absolute inset-0 w-full h-full object-cover object-[center_28%] opacity-42" />
+              <div class="absolute inset-0 bg-gradient-to-t from-void via-void/55 to-void/45 pointer-events-none"></div>
+              <div class="relative z-10 max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
+                <div class="max-w-3xl mx-auto text-center mb-10">
+                  <p class="font-mono text-[10px] tracking-[0.18em] uppercase text-sand mb-3">[ LIVE SIGNAL FROM SHYAM ]</p>
+                  <h2 class="reveal-text brutal-section-title text-4xl sm:text-6xl lg:text-7xl uppercase text-ivory mb-4">
+                    SHYAM IS MORE<br />THAN <span class="font-serif italic font-normal tracking-normal text-sand">Fashion.</span>
+                  </h2>
+                  <p class="text-xs sm:text-sm text-ivory/80 max-w-xl mx-auto mb-6">
+                    Elevate your daily uniform with heavyweight essentials. Apply code <span class="font-mono font-semibold text-sand">SHYAM15</span> at checkout for 15% off your first drop.
+                  </p>
+                  <button type="button" data-nav="shop" data-cat="All" class="inline-flex items-center gap-2 border border-ivory/60 rounded-full px-7 py-2.5 font-mono text-[10.5px] tracking-[0.16em] uppercase text-ivory hover:bg-ivory hover:text-void transition-colors">
+                    CLAIM OFFER →
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl mx-auto">
+                  <div class="brutal-spec-box p-5">
+                    <p class="font-mono text-[10px] tracking-[0.14em] uppercase text-sand mb-2">AVAILABILITY &amp; ARCHIVE</p>
+                    <p class="text-xs text-ivory/75 leading-relaxed">Fixed quantities across every wave. Once pieces sell out, they move to the archive. Free express delivery on orders above ₹2,999.</p>
+                  </div>
+                  <div class="brutal-spec-box p-5">
+                    <p class="font-mono text-[10px] tracking-[0.14em] uppercase text-sand mb-2">CHECKOUT &amp; DISPATCH</p>
+                    <p class="text-xs text-ivory/75 leading-relaxed">Server-verified Razorpay UPI, Cards, Netbanking &amp; Cash on Delivery across India with live order tracking inside Account.</p>
                   </div>
                 </div>
               </div>
             </div>
           </section>
 
-          <!-- Categories Rail -->
-          <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-18">
-            <div class="flex items-end justify-between mb-8">
+          <!-- Categories Rail (Real Model Photos with 3D Hover Tilt) -->
+          <section class="bg-ivory max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-16">
+            <div class="flex items-end justify-between mb-8 pb-4 border-b border-obsidian/10">
               <div>
-                <p class="text-[10px] tracking-label uppercase text-accent mb-1">Curated Departments</p>
-                <h2 class="reveal-text font-serif text-3xl sm:text-4xl">Shop by Category</h2>
+                <p class="font-mono text-[10px] tracking-[0.16em] uppercase text-accent mb-1">[ DEPARTMENTS ]</p>
+                <h2 class="reveal-text brutal-section-title text-3xl sm:text-4xl uppercase">Shop by Category</h2>
               </div>
-              <button type="button" data-nav="shop" data-cat="All" class="text-[11px] tracking-label uppercase border-b border-obsidian pb-0.5 hover:text-accent hover:border-accent transition-colors">View All</button>
+              <button type="button" data-nav="shop" data-cat="All" class="font-mono text-[10.5px] tracking-[0.14em] uppercase border-b border-obsidian pb-0.5 hover:text-accent hover:border-accent transition-colors">View All</button>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
               ${cats.map(c => `
@@ -1193,77 +1429,23 @@
                     <img src="${c.img}" alt="${c.name}" class="w-full h-full object-cover object-top card-zoom" />
                     <div class="product-tilt-glare" aria-hidden="true"></div>
                   </div>
-                  <p class="text-xs font-medium text-obsidian group-hover:text-accent transition-colors">${c.name}</p>
+                  <p class="font-mono text-[10.5px] uppercase tracking-wider font-medium text-obsidian group-hover:text-accent transition-colors">${c.name}</p>
                 </button>
               `).join('')}
             </div>
           </section>
 
-          <!-- New Arrivals -->
-          <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 border-t border-obsidian/10">
-            <div class="flex items-end justify-between mb-8">
-              <div>
-                <p class="text-[10px] tracking-label uppercase text-accent mb-1">Just Dropped</p>
-                <h2 class="reveal-text font-serif text-3xl sm:text-4xl">New Arrivals</h2>
-              </div>
-              <button type="button" data-nav="shop" data-cat="New Arrivals" class="text-[11px] tracking-label uppercase border-b border-obsidian pb-0.5">Shop All New</button>
-            </div>
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-10">
-              ${newArrivals.map(productCardHTML).join('')}
-            </div>
-          </section>
-
-          <!-- Trending Collections -->
-          <section class="bg-bone py-16 my-10 border-y border-obsidian/10">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div class="text-center mb-10">
-                <p class="text-[10px] tracking-label uppercase text-accent mb-1">Season Edits</p>
-                <h2 class="reveal-text font-serif text-3xl sm:text-5xl">Trending Collections</h2>
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                ${[
-                  { title: 'Monochrome Drop', sub: 'Black, Obsidian & Charcoal Essentials', cat: 'Men’s Wear', img: IMGS.prodOffGridJacket },
-                  { title: 'Soft Architecture', sub: 'Relaxed Fleece, Linen & Beige Tailoring', cat: 'Women’s Wear', img: IMGS.prodStripedKnit },
-                  { title: 'Studio Outerwear', sub: 'Cropped Bombers & Longline Trenches', cat: 'Jackets', img: IMGS.prodOffGridJacket }
-                ].map(col => `
-                  <button type="button" data-nav="shop" data-cat="${col.cat}" class="group relative aspect-[4/5] overflow-hidden bg-obsidian text-left">
-                    <img src="${col.img}" alt="${col.title}" class="absolute inset-0 w-full h-full object-cover card-zoom opacity-90" />
-                    <div class="absolute inset-0 bg-gradient-to-t from-obsidian/80 via-obsidian/15 to-transparent"></div>
-                    <div class="relative z-10 h-full flex flex-col justify-end p-6 text-ivory">
-                      <h3 class="font-serif text-3xl mb-1">${col.title}</h3>
-                      <p class="text-xs text-ivory/80 mb-3">${col.sub}</p>
-                      <span class="text-[10px] tracking-label uppercase border-b border-ivory/70 self-start pb-0.5">Explore Edit</span>
-                    </div>
-                  </button>
-                `).join('')}
-              </div>
-            </div>
-          </section>
-
           <!-- Best Sellers -->
-          <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <section class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 border-t border-obsidian/10">
             <div class="flex items-end justify-between mb-8">
               <div>
-                <p class="text-[10px] tracking-label uppercase text-accent mb-1">Most Wanted</p>
-                <h2 class="reveal-text font-serif text-3xl sm:text-4xl">Best Sellers</h2>
+                <p class="font-mono text-[10px] tracking-[0.16em] uppercase text-accent mb-1">[ MOST WANTED ]</p>
+                <h2 class="reveal-text brutal-section-title text-3xl sm:text-4xl uppercase">Best Sellers</h2>
               </div>
-              <button type="button" data-nav="shop" data-cat="Best Sellers" class="text-[11px] tracking-label uppercase border-b border-obsidian pb-0.5">View All</button>
+              <button type="button" data-nav="shop" data-cat="Best Sellers" class="font-mono text-[10.5px] tracking-[0.14em] uppercase border-b border-obsidian pb-0.5">View All</button>
             </div>
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-10">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-10">
               ${bestSellers.map(productCardHTML).join('')}
-            </div>
-          </section>
-
-          <!-- Promotional Banner -->
-          <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 my-14">
-            <div class="relative overflow-hidden bg-obsidian text-ivory min-h-[340px] flex items-center">
-              <img src="${getBanner('promo')}" alt="SHYAM Promotional Campaign" class="absolute inset-0 w-full h-full object-cover object-[center_28%] opacity-55" />
-              <div class="relative z-10 p-8 sm:p-14 max-w-xl">
-                <p class="text-[10px] tracking-brand uppercase text-sand mb-2">Limited Season Privilege</p>
-                <h2 class="reveal-text font-serif text-3xl sm:text-5xl mb-3">15% Off Your First Drop</h2>
-                <p class="text-sm text-ivory/85 mb-6">Elevate your daily uniform with heavyweight essentials. Apply code <span class="font-semibold text-sand">SHYAM15</span> at checkout. Free shipping above ₹2,999.</p>
-                <button type="button" data-nav="shop" data-cat="All" class="bg-ivory text-obsidian px-7 py-3 text-[11px] tracking-label uppercase font-semibold hover:bg-sand transition-colors">Claim Offer</button>
-              </div>
             </div>
           </section>
 
