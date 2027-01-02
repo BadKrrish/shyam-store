@@ -275,24 +275,24 @@
         radial-gradient(ellipse 60% 65% at 72% 48%, rgba(230,223,213,0.08) 0%, rgba(15,15,14,0.88) 62%, rgba(15,15,14,0.98) 100%),
         linear-gradient(90deg, rgba(15,15,14,0.97) 0%, rgba(15,15,14,0.88) 44%, rgba(15,15,14,0.52) 100%);
     }
-    #hero-3d-stage {
+    #hero-3d-stage, #pdp-360-stage {
       touch-action: pan-y;
       cursor: grab;
       user-select: none;
       -webkit-user-select: none;
       -webkit-tap-highlight-color: transparent;
     }
-    #hero-3d-stage.is-dragging { cursor: grabbing; }
-    #hero-3d-stage canvas {
+    #hero-3d-stage.is-dragging, #pdp-360-stage.is-dragging { cursor: grabbing; }
+    #hero-3d-stage canvas, #pdp-360-stage canvas {
       display: block;
       width: 100% !important;
       height: 100% !important;
       outline: none;
     }
-    #hero-3d-loader {
+    #hero-3d-loader, #pdp-360-loader {
       transition: opacity 0.45s var(--ease-luxury), visibility 0.45s ease;
     }
-    #hero-3d-loader.is-ready {
+    #hero-3d-loader.is-ready, #pdp-360-loader.is-ready {
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
@@ -1026,7 +1026,7 @@
     };
 
     const inr = (n) => (n === null || n === undefined || n === '') ? 'Price TBD' : ('₹' + Number(n).toLocaleString('en-IN'));
-    const stockLabel = (p) => (p.available === false) ? 'Unavailable' : (p.stock === null || p.stock === undefined ? 'Stock not set' : (p.stock > 0 ? `${p.stock} in stock` : 'Out of stock'));
+    const stockLabel = (p) => (p.available === false) ? 'Unavailable' : (p.stock === null || p.stock === undefined ? 'In Stock · Ready to Ship' : (p.stock > 0 ? `${p.stock} in stock` : 'Out of stock'));
 
     let toastTimer = null;
     function toast(msg) {
@@ -1613,34 +1613,89 @@
             <div class="lg:col-span-6 space-y-3">
               ${(() => {
                 const imgs = p.images || { front: null, back: null, model: p.img };
-                const activeSrc = imgs[ui.detailView] || p.img;
-                const viewLabels = [
-                  { key: 'front', label: 'Front View' },
-                  { key: 'back', label: 'Back View' },
-                  { key: 'model', label: 'Model View' }
+                const modelSrc = imgs.model || p.img;
+                const activeSrc = imgs[ui.detailView] || modelSrc;
+                const is360 = ui.detailView === '360';
+                const viewTabs = [
+                  { key: 'model', label: 'Model View', src: modelSrc },
+                  { key: '360', label: '360° 3D View', is360Tab: true }
                 ];
+                if (imgs.front) viewTabs.push({ key: 'front', label: 'Front View', src: imgs.front });
+                if (imgs.back) viewTabs.push({ key: 'back', label: 'Back View', src: imgs.back });
                 return `
-                  <div id="pdp-zoom-box" class="relative bg-bone aspect-[3/4] overflow-hidden cursor-zoom-in group">
-                    <img id="pdp-main-img" src="${activeSrc}" alt="${p.name} — ${ui.detailView}" class="pdp-img-fade w-full h-full object-cover object-top transition-transform duration-300" />
-                    <button type="button" id="pdp-lightbox-btn" class="absolute bottom-3 right-3 bg-ivory/90 text-obsidian px-3 py-1.5 text-[10px] tracking-label uppercase flex items-center gap-1.5 border border-obsidian/15">
-                      <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i> Zoom
-                    </button>
-                    ${!imgs[ui.detailView] && ui.detailView !== 'model' ? `
-                      <div class="absolute top-3 left-3 bg-obsidian/85 text-ivory px-3 py-1 text-[10px] tracking-wider uppercase">
-                        ${ui.detailView} photo not uploaded yet — showing Model View
+                  ${is360 ? `
+                    <div id="pdp-360-wrap" class="brutal-stage-bg relative border border-obsidian/20 text-ivory overflow-hidden flex flex-col">
+                      <!-- Top 360° Bar: Mode + Live Angle Readout -->
+                      <div class="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-ivory/10 bg-void/70 backdrop-blur-sm">
+                        <div class="flex items-center gap-1" role="group" aria-label="360 view mode">
+                          <button type="button" data-pdp360-mode="look" aria-pressed="true" class="ctrl-3d-btn is-active font-mono px-2.5 py-1 text-[9.5px] tracking-[0.12em] uppercase">360° Look</button>
+                          <button type="button" data-pdp360-mode="form" aria-pressed="false" class="ctrl-3d-btn font-mono px-2.5 py-1 text-[9.5px] tracking-[0.12em] uppercase">360° Form</button>
+                        </div>
+                        <div class="flex items-center gap-2">
+                          <span id="pdp-360-angle" class="font-mono text-[10px] tracking-[0.14em] text-sand">000°</span>
+                          <button type="button" id="pdp-360-autospin" class="ctrl-3d-btn is-active font-mono px-2 py-1 text-[9px] tracking-[0.1em] uppercase">Auto: On</button>
+                        </div>
                       </div>
-                    ` : ''}
-                  </div>
-                  <div class="grid grid-cols-3 gap-2.5">
-                    ${viewLabels.map(v => {
-                      const src = imgs[v.key];
+
+                      <!-- 360° Interactive Canvas Stage -->
+                      <div class="relative w-full aspect-[3/4] max-h-[540px]">
+                        <div id="pdp-360-stage" class="relative w-full h-full" role="region" aria-label="Interactive 360 degree 3D product view. Drag sideways to rotate.">
+                          <div id="pdp-360-loader" class="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
+                            <div class="luxury-spinner"></div>
+                            <span class="font-mono text-[10px] tracking-[0.16em] uppercase text-sand/75">Loading 360° View</span>
+                          </div>
+                        </div>
+
+                        <!-- Floating Zoom controls -->
+                        <div class="absolute right-3 bottom-3 z-20 flex flex-col gap-1.5">
+                          <button type="button" id="pdp-360-zoom-in" aria-label="Zoom in" class="w-8 h-8 border border-ivory/20 bg-void/75 text-ivory hover:border-ivory/60 flex items-center justify-center text-sm font-mono">+</button>
+                          <button type="button" id="pdp-360-zoom-out" aria-label="Zoom out" class="w-8 h-8 border border-ivory/20 bg-void/75 text-ivory hover:border-ivory/60 flex items-center justify-center text-sm font-mono">−</button>
+                        </div>
+
+                        <!-- Drag hint -->
+                        <div class="pointer-events-none absolute left-3 bottom-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-void/75 border border-ivory/15 font-mono text-[9px] tracking-[0.14em] uppercase text-ivory/80">
+                          <i data-lucide="rotate-3d" class="w-3 h-3 text-sand"></i>
+                          <span class="hidden sm:inline">Drag to rotate 360°</span>
+                          <span class="sm:hidden">Swipe 360°</span>
+                        </div>
+                      </div>
+
+                      <!-- Bottom Quick-Angle Presets -->
+                      <div class="relative z-20 flex flex-wrap items-center justify-between gap-1.5 px-3 py-2.5 border-t border-ivory/10 bg-void/70 backdrop-blur-sm">
+                        <span class="font-mono text-[9px] tracking-[0.14em] uppercase text-ivory/50 hidden sm:inline">ANGLE</span>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <button type="button" data-pdp360-angle="0" class="ctrl-3d-btn font-mono px-2.5 py-1 text-[9.5px] tracking-[0.1em] uppercase">Front 0°</button>
+                          <button type="button" data-pdp360-angle="35" class="ctrl-3d-btn font-mono px-2.5 py-1 text-[9.5px] tracking-[0.1em] uppercase">3/4</button>
+                          <button type="button" data-pdp360-angle="90" class="ctrl-3d-btn font-mono px-2.5 py-1 text-[9.5px] tracking-[0.1em] uppercase">Side 90°</button>
+                          <button type="button" data-pdp360-angle="180" class="ctrl-3d-btn font-mono px-2.5 py-1 text-[9.5px] tracking-[0.1em] uppercase">Back 180°</button>
+                        </div>
+                      </div>
+                    </div>
+                  ` : `
+                    <div id="pdp-zoom-box" class="relative bg-bone aspect-[3/4] overflow-hidden cursor-zoom-in group">
+                      <img id="pdp-main-img" src="${activeSrc}" alt="${p.name} — ${ui.detailView}" class="pdp-img-fade w-full h-full object-cover object-top transition-transform duration-300" />
+                      <button type="button" data-pdp-view="360" class="absolute top-3 right-3 bg-obsidian/88 text-ivory px-3 py-1.5 font-mono text-[10px] tracking-[0.14em] uppercase flex items-center gap-1.5 border border-ivory/25 hover:bg-obsidian transition-colors backdrop-blur-sm">
+                        <i data-lucide="rotate-3d" class="w-3.5 h-3.5 text-sand"></i> 360° View
+                      </button>
+                      <button type="button" id="pdp-lightbox-btn" class="absolute bottom-3 right-3 bg-ivory/90 text-obsidian px-3 py-1.5 text-[10px] tracking-label uppercase flex items-center gap-1.5 border border-obsidian/15">
+                        <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i> Zoom
+                      </button>
+                    </div>
+                  `}
+
+                  <div class="grid ${viewTabs.length <= 2 ? 'grid-cols-2' : (viewTabs.length === 3 ? 'grid-cols-3' : 'grid-cols-4')} gap-2.5">
+                    ${viewTabs.map(v => {
                       const active = ui.detailView === v.key;
                       return `
                         <button type="button" data-pdp-view="${v.key}" class="border p-1.5 text-left transition-colors ${active ? 'border-obsidian bg-bone' : 'border-obsidian/15 hover:border-obsidian/50'}">
-                          <div class="aspect-[3/4] bg-bone/80 overflow-hidden mb-1.5 flex items-center justify-center">
-                            ${src ? `<img src="${src}" alt="${v.label}" class="w-full h-full object-cover object-top" />` : `<span class="text-[9px] text-stone uppercase text-center px-1">Add in<br/>Admin</span>`}
+                          <div class="aspect-[3/4] ${v.is360Tab ? 'bg-void text-ivory' : 'bg-bone/80'} overflow-hidden mb-1.5 flex flex-col items-center justify-center relative">
+                            ${v.is360Tab ? `
+                              <i data-lucide="rotate-3d" class="w-7 h-7 text-sand mb-1.5"></i>
+                              <span class="font-mono text-[10px] tracking-[0.16em] uppercase text-ivory">360°</span>
+                              <span class="font-mono text-[8.5px] tracking-[0.12em] uppercase text-ivory/55 mt-0.5">Interactive</span>
+                            ` : `<img src="${v.src}" alt="${v.label}" class="w-full h-full object-cover object-top" />`}
                           </div>
-                          <p class="text-[10px] tracking-wider uppercase font-medium truncate">${v.label}</p>
+                          <p class="font-mono text-[9.5px] tracking-wider uppercase font-medium truncate">${v.label}</p>
                         </button>
                       `;
                     }).join('')}
@@ -1650,14 +1705,14 @@
             </div>
             <div class="lg:col-span-6 flex flex-col justify-between">
               <div>
-                <p class="text-[10px] tracking-label uppercase text-accent mb-2">${p.category}</p>
-                <h1 class="font-serif text-4xl sm:text-5xl font-light mb-2">${p.name}</h1>
+                <p class="font-mono text-[10px] tracking-[0.16em] uppercase text-accent mb-2">${p.category}</p>
+                <h1 class="font-display text-3xl sm:text-5xl font-bold uppercase tracking-tight leading-[1.04] mb-3">${p.name}</h1>
                 <div class="flex items-center gap-4 mb-5">
-                  <span class="text-2xl font-semibold">${inr(p.price)}</span>
+                  <span class="font-mono text-2xl font-semibold">${inr(p.price)}</span>
                   ${p.comparePrice ? `<span class="text-sm text-stone line-through">${inr(p.comparePrice)}</span>` : ''}
                   ${p.rating ? `<span class="text-xs text-stone">★ ${p.rating} (${p.reviews} reviews)</span>` : ""}
                 </div>
-                <p class="text-sm text-obsidian/80 leading-relaxed mb-6">${p.desc}</p>
+                <p class="text-sm text-obsidian/80 leading-relaxed mb-6">${String(p.desc || '').replace(/\s*Product price, stock count, and front\/back images can be updated(?:\s+directly)?\s+in the Admin Dashboard\.?/gi, '').trim()}</p>
 
                 <!-- Color -->
                 <div class="mb-5">
@@ -2769,7 +2824,10 @@
     window.getShyamShowcasePhotos = () => (Array.isArray(db.products) ? db.products.filter(p => p && p.img) : []);
 
     function renderApp() {
-      if (window.ShyamShowcase3D) window.ShyamShowcase3D.unmount();
+      if (window.ShyamShowcase3D) {
+        window.ShyamShowcase3D.unmount();
+        window.ShyamShowcase3D.unmountProduct360();
+      }
       const root = document.getElementById('app-root');
       if (ui.route === 'home') root.innerHTML = renderHome();
       else if (ui.route === 'shop') root.innerHTML = renderShop();
@@ -2787,6 +2845,10 @@
       if (window.ShyamShowcase3D) {
         window.ShyamShowcase3D.setPhotoProvider(window.getShyamShowcasePhotos);
         if (ui.route === 'home') requestAnimationFrame(() => window.ShyamShowcase3D.mount());
+        if (ui.route === 'product' && ui.detailView === '360') {
+          const activeProd = db.products.find(x => x.id === ui.activeProductId) || db.products[0];
+          if (activeProd) requestAnimationFrame(() => window.ShyamShowcase3D.mountProduct360(activeProd));
+        }
         requestAnimationFrame(() => window.ShyamShowcase3D.initProductCardTilt());
       }
     }

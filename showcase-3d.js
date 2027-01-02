@@ -1081,9 +1081,536 @@
     });
   }
 
+  // ---------- Product Detail Page 360° Interactive Viewer ----------
+  let activePdpInstance = null;
+
+  function buildPdpGarmentSilhouette(product) {
+    const g = new THREE.Group();
+    const cat = String(product.category || '').toLowerCase();
+    const isHoodie = cat.includes('hoodie') || cat.includes('sweat');
+    const isJacket = cat.includes('jacket');
+    const hex = (Array.isArray(product.colors) && product.colors[0] && product.colors[0].hex) || '#191918';
+    const baseColor = new THREE.Color(hex);
+    const isLight = (baseColor.r * 0.299 + baseColor.g * 0.587 + baseColor.b * 0.114) > 0.62;
+
+    // Subtle matte woven fabric bump map
+    const bs = 128;
+    const bc = document.createElement('canvas');
+    bc.width = bs; bc.height = bs;
+    const bctx = bc.getContext('2d');
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, bs, bs);
+    for (let y = 0; y < bs; y += 2) {
+      for (let x = 0; x < bs; x += 2) {
+        const v = Math.round(120 + (((x + y) % 4 === 0) ? 14 : -10) + Math.sin(x * 0.9) * 8);
+        bctx.fillStyle = `rgb(${v},${v},${v})`;
+        bctx.fillRect(x, y, 2, 2);
+      }
+    }
+    const bumpMap = new THREE.CanvasTexture(bc);
+    bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.repeat.set(5, 6);
+
+    const fabricMat = new THREE.MeshPhysicalMaterial({
+      color: baseColor,
+      roughness: 0.9,
+      metalness: 0.02,
+      bumpMap,
+      bumpScale: 0.015,
+      sheen: 0.48,
+      sheenRoughness: 0.72,
+      sheenColor: new THREE.Color(isLight ? '#FFFFFF' : '#7a756c'),
+      side: THREE.DoubleSide
+    });
+    const ribMat = new THREE.MeshPhysicalMaterial({
+      color: baseColor.clone().multiplyScalar(0.84),
+      roughness: 0.94,
+      metalness: 0.02,
+      bumpMap,
+      bumpScale: 0.022,
+      side: THREE.DoubleSide
+    });
+    const innerMat = new THREE.MeshStandardMaterial({
+      color: isLight ? '#bfb8ac' : '#0b0b0a',
+      roughness: 0.96,
+      side: THREE.DoubleSide
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: isLight ? '#6e6a63' : '#C9B38C',
+      roughness: 0.35,
+      metalness: 0.85
+    });
+
+    // Smooth regularized torso shell
+    const profileFn = (theta, v) => {
+      const ct = Math.cos(theta), st = Math.sin(theta);
+      const eps = 0.05;
+      const p = 2 / 2.45;
+      const y = -0.98 + v * 1.92;
+      let rx = 0.68 + Math.sin(v * Math.PI * 0.76) * (isHoodie ? 0.13 : 0.10);
+      let rz = 0.28 + Math.sin(v * Math.PI * 0.8) * (isHoodie ? 0.09 : 0.06);
+      if (v > 0.76) {
+        const sv = (v - 0.76) / 0.24;
+        const ease = sv * sv * (3 - 2 * sv);
+        rx *= (1 - ease * 0.60);
+        rz *= (1 - ease * 0.36);
+      }
+      let x = ct * Math.pow(ct * ct + eps, (p - 1) * 0.5) * rx;
+      let z = st * Math.pow(st * st + eps, (p - 1) * 0.5) * rz;
+      const chest = Math.max(0, st) * Math.exp(-Math.pow((v - 0.64) / 0.28, 2)) * 0.05;
+      z += chest;
+      const fold = (Math.sin(theta * 5 + v * 2.5) * 0.014 + Math.cos(theta * 9 - v * 3.1) * 0.009) * (1 - v * 0.45);
+      const l = Math.hypot(x, z) || 1;
+      return { x: x + (x / l) * fold, y, z: z + (z / l) * fold };
+    };
+
+    const rSegs = 68, hSegs = 40;
+    const pos = [], uvs = [], idx = [];
+    for (let j = 0; j <= hSegs; j++) {
+      const v = j / hSegs;
+      for (let i = 0; i <= rSegs; i++) {
+        const u = i / rSegs;
+        const pt = profileFn(u * Math.PI * 2, v);
+        pos.push(pt.x, pt.y, pt.z);
+        uvs.push(u, v);
+      }
+    }
+    for (let j = 0; j < hSegs; j++) {
+      for (let i = 0; i < rSegs; i++) {
+        const a = j * (rSegs + 1) + i, b = a + 1, c = a + rSegs + 1, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    const torsoGeo = new THREE.BufferGeometry();
+    torsoGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    torsoGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    torsoGeo.setIndex(idx);
+    torsoGeo.computeVertexNormals();
+    g.add(new THREE.Mesh(torsoGeo, fabricMat));
+
+    // Collar / Hood / Zipper accents
+    const collarPts = [];
+    for (let i = 0; i < 48; i++) {
+      const pt = profileFn((i / 48) * Math.PI * 2, 0.99);
+      collarPts.push(new THREE.Vector3(pt.x, pt.y + 0.02, pt.z));
+    }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(collarPts, true), 56, isHoodie ? 0.062 : 0.044, 14, true), ribMat));
+
+    // Bottom hem band
+    const hemPts = [];
+    for (let i = 0; i < 56; i++) {
+      const pt = profileFn((i / 56) * Math.PI * 2, 0.0);
+      hemPts.push(new THREE.Vector3(pt.x, pt.y, pt.z));
+    }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hemPts, true), 64, isHoodie ? 0.032 : 0.016, 10, true), ribMat));
+
+    // Recessed neck interior
+    const neckCap = new THREE.Mesh(new THREE.CircleGeometry(0.24, 24), innerMat);
+    neckCap.rotation.x = -Math.PI / 2;
+    neckCap.position.y = 0.72;
+    g.add(neckCap);
+
+    // Center front zip for jackets
+    if (isJacket) {
+      const zPts = [];
+      for (let j = 0; j <= 18; j++) {
+        const pt = profileFn(Math.PI / 2, j / 18);
+        zPts.push(new THREE.Vector3(pt.x, pt.y, pt.z + 0.012));
+      }
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(zPts), 24, 0.012, 8, false), trimMat));
+    }
+
+    // Seamless shoulder gussets + sleeves
+    [-1, 1].forEach(side => {
+      const gusset = new THREE.Mesh(new THREE.SphereGeometry(0.275, 24, 18), fabricMat);
+      gusset.position.set(side * 0.50, 0.54, 0.0);
+      gusset.scale.set(1.22, 0.96, 1.04);
+      g.add(gusset);
+
+      const isLong = isHoodie || isJacket;
+      const curve = isLong
+        ? new THREE.CatmullRomCurve3([
+            new THREE.Vector3(side * 0.44, 0.55, 0),
+            new THREE.Vector3(side * 0.78, 0.42, 0.02),
+            new THREE.Vector3(side * 0.94, 0.0, 0.05),
+            new THREE.Vector3(side * 0.92, -0.68, 0.10)
+          ])
+        : new THREE.CatmullRomCurve3([
+            new THREE.Vector3(side * 0.42, 0.56, 0),
+            new THREE.Vector3(side * 0.72, 0.48, 0.01),
+            new THREE.Vector3(side * 1.12, 0.08, 0.03)
+          ]);
+
+      const sR = 28, sL = 22;
+      const frames = curve.computeFrenetFrames(sL, false);
+      const sp = [], su = [], si = [];
+      for (let j = 0; j <= sL; j++) {
+        const t = j / sL;
+        const cPt = curve.getPointAt(t);
+        const N = frames.normals[j], B = frames.binormals[j];
+        const rx = isLong ? 0.25 * (1 - t * 0.34) : 0.24 + t * 0.03;
+        const rz = rx * 0.92;
+        for (let i = 0; i <= sR; i++) {
+          const a = (i / sR) * Math.PI * 2;
+          const lx = Math.cos(a) * rx, lz = Math.sin(a) * rz;
+          sp.push(cPt.x + N.x * lx + B.x * lz, cPt.y + N.y * lx + B.y * lz, cPt.z + N.z * lx + B.z * lz);
+          su.push(i / sR, t);
+        }
+      }
+      for (let j = 0; j < sL; j++) {
+        for (let i = 0; i < sR; i++) {
+          const a = j * (sR + 1) + i, b = a + 1, c = a + sR + 1, d = c + 1;
+          si.push(a, c, b, b, c, d);
+        }
+      }
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+      sg.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2));
+      sg.setIndex(si);
+      sg.computeVertexNormals();
+      g.add(new THREE.Mesh(sg, fabricMat));
+    });
+
+    // Subtle subtle studio tilt echoing photo-2 floating garment energy
+    g.rotation.z = 0.05;
+    g.position.y = 0.06;
+    return g;
+  }
+
+  function unmountProduct360() {
+    if (activePdpInstance) {
+      activePdpInstance.cleanup();
+      activePdpInstance = null;
+    }
+  }
+
+  function mountProduct360(product) {
+    unmountProduct360();
+    const wrap = document.getElementById('pdp-360-wrap');
+    const stageEl = document.getElementById('pdp-360-stage');
+    if (!wrap || !stageEl || !product) return;
+
+    const loaderEl = wrap.querySelector('#pdp-360-loader');
+    const angleEl = wrap.querySelector('#pdp-360-angle');
+    const spinBtn = wrap.querySelector('#pdp-360-autospin');
+
+    let disposed = false;
+    let rafId = null;
+    let resizeObserver = null;
+    let renderer = null;
+    let scene = null;
+    let camera = null;
+    let pivot = null;
+    let lookGroup = null;
+    let formGroup = null;
+    let mode = 'look'; // 'look' | 'form'
+    let autoSpin = true;
+
+    let rotY = 0.18;
+    let rotX = 0.04;
+    let targetRotY = 0.18;
+    let targetRotX = 0.04;
+    let velY = 0;
+    let zoomZ = 4.25;
+    let targetZoomZ = 4.25;
+
+    let isDragging = false;
+    let pointerId = null;
+    let startX = 0, lastX = 0, startY = 0, lastY = 0;
+    let touchAxis = null;
+
+    function syncModeButtons() {
+      wrap.querySelectorAll('[data-pdp360-mode]').forEach(btn => {
+        const active = btn.dataset.pdp360Mode === mode;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (lookGroup) lookGroup.visible = mode === 'look';
+      if (formGroup) formGroup.visible = mode === 'form';
+      if (spinBtn) {
+        spinBtn.classList.toggle('is-active', autoSpin);
+        spinBtn.textContent = autoSpin ? 'Auto: On' : 'Auto: Off';
+      }
+    }
+
+    function onClick(e) {
+      const mBtn = e.target.closest('[data-pdp360-mode]');
+      if (mBtn) {
+        mode = mBtn.dataset.pdp360Mode === 'form' ? 'form' : 'look';
+        syncModeButtons();
+        return;
+      }
+      const aBtn = e.target.closest('[data-pdp360-angle]');
+      if (aBtn) {
+        const deg = Number(aBtn.dataset.pdp360Angle || 0);
+        targetRotY = (deg * Math.PI) / 180;
+        targetRotX = deg === 35 ? 0.10 : 0.03;
+        velY = 0;
+        autoSpin = false;
+        syncModeButtons();
+        return;
+      }
+      if (e.target.closest('#pdp-360-autospin')) {
+        autoSpin = !autoSpin;
+        syncModeButtons();
+        return;
+      }
+      if (e.target.closest('#pdp-360-zoom-in')) {
+        targetZoomZ = Math.max(2.95, targetZoomZ - 0.45);
+        return;
+      }
+      if (e.target.closest('#pdp-360-zoom-out')) {
+        targetZoomZ = Math.min(5.6, targetZoomZ + 0.45);
+        return;
+      }
+    }
+
+    function onPointerDown(e) {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+      pointerId = e.pointerId;
+      startX = lastX = e.clientX;
+      startY = lastY = e.clientY;
+      touchAxis = e.pointerType === 'mouse' ? 'h' : null;
+      isDragging = e.pointerType === 'mouse';
+      velY = 0;
+      if (e.pointerType === 'mouse') {
+        autoSpin = false;
+        syncModeButtons();
+        stageEl.classList.add('is-dragging');
+        try { stageEl.setPointerCapture(pointerId); } catch (_) {}
+      }
+    }
+
+    function onPointerMove(e) {
+      if (pointerId === null || e.pointerId !== pointerId) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      if (e.pointerType !== 'mouse' && touchAxis === null) {
+        const tx = Math.abs(e.clientX - startX);
+        const ty = Math.abs(e.clientY - startY);
+        if (tx + ty < 6) return;
+        if (tx > ty * 1.12) {
+          touchAxis = 'h';
+          isDragging = true;
+          autoSpin = false;
+          syncModeButtons();
+          stageEl.classList.add('is-dragging');
+        } else {
+          touchAxis = 'v';
+          pointerId = null;
+          return;
+        }
+      }
+
+      if (!isDragging) return;
+      targetRotY += dx * 0.012;
+      velY = dx * 0.008;
+      if (e.pointerType === 'mouse') {
+        targetRotX = Math.max(-0.42, Math.min(0.45, targetRotX + dy * 0.007));
+      }
+    }
+
+    function onPointerUp(e) {
+      if (pointerId !== null && e.pointerId === pointerId) {
+        try { stageEl.releasePointerCapture(pointerId); } catch (_) {}
+      }
+      pointerId = null;
+      isDragging = false;
+      touchAxis = null;
+      stageEl.classList.remove('is-dragging');
+    }
+
+    wrap.addEventListener('click', onClick);
+    stageEl.addEventListener('pointerdown', onPointerDown, { passive: true });
+    stageEl.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
+    window.addEventListener('pointercancel', onPointerUp, { passive: true });
+
+    const cleanup = () => {
+      disposed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (resizeObserver) resizeObserver.disconnect();
+      wrap.removeEventListener('click', onClick);
+      stageEl.removeEventListener('pointerdown', onPointerDown);
+      stageEl.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      if (lookGroup) disposeTree(lookGroup);
+      if (formGroup) disposeTree(formGroup);
+      if (renderer) {
+        renderer.dispose();
+        if (renderer.domElement && renderer.domElement.parentNode === stageEl) {
+          stageEl.removeChild(renderer.domElement);
+        }
+      }
+    };
+
+    activePdpInstance = { cleanup };
+    syncModeButtons();
+
+    loadThree()
+      .then(async () => {
+        if (disposed) return;
+        const w = Math.max(stageEl.clientWidth, 260);
+        const h = Math.max(stageEl.clientHeight, 320);
+
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 40);
+        camera.position.set(0, 0.1, zoomZ);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(w, h);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.06;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        stageEl.appendChild(renderer.domElement);
+
+        // Dramatic studio 3-point lighting
+        scene.add(new THREE.HemisphereLight('#FFFDF9', '#191815', 1.15));
+        const key = new THREE.DirectionalLight('#FFF8EC', 2.4);
+        key.position.set(3.2, 4.0, 4.5);
+        const fill = new THREE.DirectionalLight('#DCE4EE', 0.9);
+        fill.position.set(-3.8, 1.4, 2.8);
+        const rim = new THREE.DirectionalLight('#E8D4AE', 2.2);
+        rim.position.set(0, 2.5, -4.4);
+        scene.add(key, fill, rim);
+
+        // Studio floor spotlight pool (echoing floating tee photo-2)
+        const floor = new THREE.Mesh(
+          new THREE.PlaneGeometry(4.4, 2.8),
+          new THREE.MeshBasicMaterial({ map: makeFloorGlowTexture(), transparent: true, opacity: 0.95, depthWrite: false })
+        );
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.set(0, -1.26, 0);
+        scene.add(floor);
+
+        // Subtle orbital floor ring showing 360° turntable plane
+        const turntable = new THREE.Mesh(
+          new THREE.TorusGeometry(1.18, 0.008, 10, 96),
+          new THREE.MeshBasicMaterial({ color: '#C9B38C', transparent: true, opacity: 0.35 })
+        );
+        turntable.rotation.x = Math.PI / 2;
+        turntable.position.y = -1.22;
+        scene.add(turntable);
+
+        pivot = new THREE.Group();
+        scene.add(pivot);
+
+        // MODE 1: 360° Real-Photo Monolith (uses real front/model + real back photo or editorial placard!)
+        lookGroup = new THREE.Group();
+        const imgs = product.images || {};
+        const frontSrc = imgs.front || imgs.model || product.img;
+        const backSrc = imgs.back || null;
+        const [frontImg, backImg] = await Promise.all([
+          loadImageElement(frontSrc),
+          backSrc ? loadImageElement(backSrc) : Promise.resolve(null)
+        ]);
+        if (disposed) return;
+
+        const W = 1.48, H = 1.98, D = 0.095;
+        const slab = new THREE.Mesh(
+          new THREE.BoxGeometry(W + 0.08, H + 0.08, D),
+          new THREE.MeshStandardMaterial({ color: '#151513', roughness: 0.34, metalness: 0.65 })
+        );
+        lookGroup.add(slab);
+
+        const edge = new THREE.LineSegments(
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(W + 0.095, H + 0.095, D + 0.01)),
+          new THREE.LineBasicMaterial({ color: '#C9B38C', transparent: true, opacity: 0.72 })
+        );
+        lookGroup.add(edge);
+
+        const fTex = makePhotoTexture(frontImg, product, false);
+        const fMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(W, H),
+          new THREE.MeshBasicMaterial({ map: fTex })
+        );
+        fMesh.position.z = D / 2 + 0.004;
+        lookGroup.add(fMesh);
+
+        const bTex = backImg ? makePhotoTexture(backImg, product, false) : makeBackPlacardTexture(product);
+        const bMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(W, H),
+          new THREE.MeshBasicMaterial({ map: bTex })
+        );
+        bMesh.position.z = -(D / 2 + 0.004);
+        bMesh.rotation.y = Math.PI;
+        lookGroup.add(bMesh);
+        pivot.add(lookGroup);
+
+        // MODE 2: 360° Volumetric Floating Garment Silhouette (matched to product category & color!)
+        formGroup = buildPdpGarmentSilhouette(product);
+        pivot.add(formGroup);
+
+        syncModeButtons();
+        if (loaderEl) loaderEl.classList.add('is-ready');
+
+        if ('ResizeObserver' in window) {
+          resizeObserver = new ResizeObserver(() => {
+            if (disposed || !renderer || !camera) return;
+            const nw = Math.max(stageEl.clientWidth, 240);
+            const nh = Math.max(stageEl.clientHeight, 260);
+            camera.aspect = nw / nh;
+            camera.updateProjectionMatrix();
+            renderer.setSize(nw, nh);
+          });
+          resizeObserver.observe(stageEl);
+        }
+
+        const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let prev = performance.now();
+
+        function animate(now) {
+          if (disposed) return;
+          rafId = requestAnimationFrame(animate);
+          const dt = Math.min((now - prev) / 1000, 0.05);
+          prev = now;
+
+          if (!isDragging) {
+            if (Math.abs(velY) > 0.0002) {
+              targetRotY += velY;
+              velY *= Math.pow(0.06, dt);
+            } else if (autoSpin && !prefersReduced) {
+              targetRotY += dt * 0.55;
+            }
+          }
+
+          const lf = 1 - Math.pow(0.002, dt);
+          rotY += (targetRotY - rotY) * lf;
+          rotX += (targetRotX - rotX) * lf;
+          zoomZ += (targetZoomZ - zoomZ) * lf;
+
+          pivot.rotation.y = rotY;
+          pivot.rotation.x = rotX;
+          if (!prefersReduced) {
+            pivot.position.y = Math.sin(now * 0.0014) * 0.04;
+          }
+          camera.position.z = zoomZ;
+
+          if (angleEl) {
+            const normDeg = (((Math.round((rotY * 180) / Math.PI)) % 360) + 360) % 360;
+            angleEl.textContent = `${String(normDeg).padStart(3, '0')}°`;
+          }
+
+          renderer.render(scene, camera);
+        }
+
+        rafId = requestAnimationFrame(animate);
+      })
+      .catch(() => {
+        if (loaderEl) loaderEl.classList.add('is-ready');
+      });
+  }
+
   window.ShyamShowcase3D = {
     mount,
     unmount,
+    mountProduct360,
+    unmountProduct360,
     refreshPhotos,
     setPhotoProvider: (fn) => { photoProvider = fn; },
     initProductCardTilt,
